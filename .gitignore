@@ -13,3 +13,5 @@ __pycache__/
 .pytest_cache/
 node_modules/
 frontend/dist/
+# design-tool working files (mocks, screenshots, briefs)
+.impeccable/
