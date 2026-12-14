@@ -9,7 +9,8 @@ Ask questions about a real estate dataset in BigQuery in plain English. An LLM w
 - [x] Step 4: SQL guard (SELECT-only, catalog tables and visible columns only, no UDFs/table functions, LIMIT enforced)
 - [x] Step 5: execution (read-only, bytes cap, parameters bound not pasted), dry-run repair loop, CLI ask → approve → run
 - [x] Step 6: web API, SQLite audit log (SQL only, never results), single-use approval tied to the reviewed SQL, rule + AI critic warnings, local-only request protection
-- [ ] Steps 7–8: review UI, evals
+- [x] Step 7: review screen (React + Vite in `frontend/`): ask, review (editable SQL, explanation, assumptions, warnings, cost against the cap, disclosure of what the AI saw), approve with confirmation and a reason for customer data, reject and rewrite, clarify, results with CSV, history, and "What the AI sees". Desktop and phone. Design system in `DESIGN.md`.
+- [ ] Step 8: evals (golden SQL, accuracy score, end-to-end privacy test)
 
 ## Setup
 ```bash
@@ -30,7 +31,9 @@ Run from `backend/`:
 | `python -m scripts.ask "question" --dry-run` | shows the SQL the AI writes; dry run validates it without reading data |
 | `python -m scripts.compare_models` | runs `evals/questions.yaml` through each model: valid / clarify / invalid / speed |
 | `python -m scripts.run "question"` | the full flow in the terminal: SQL → checks → **you approve** → results (`--csv`, `--sql-file`) |
-| `python -m app` | API on http://127.0.0.1:8000 (localhost only) |
+| `python -m app` | API + review screen on http://127.0.0.1:8000 (localhost only; serves `frontend/dist` once built) |
+| `cd frontend && npm install && npm run build` | build the review screen once (FastAPI then serves it) |
+| `cd frontend && npm run dev` | live-reloading screen on http://127.0.0.1:5173 while you change it (needs `python -m app` running too) |
 | `python -m pytest` | tests |
 
 Endpoints (state-changing ones need the header `X-VoxQuery: 1`):

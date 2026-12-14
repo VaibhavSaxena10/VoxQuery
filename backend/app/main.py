@@ -2,6 +2,7 @@
 
     GET  /api/health                     read-only connection report
     GET  /api/schema, /api/schema/prompt what the AI is allowed to know
+    GET  /api/limits                     row / cost / retention limits the review screen shows
     POST /api/queries                    ask a question -> SQL for review (nothing runs)
     GET  /api/queries                    history (audit log)
     GET  /api/queries/{id}               one request
@@ -23,9 +24,11 @@ from __future__ import annotations
 import csv
 import io
 from functools import cached_property
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .bq import QueryResult, check_connection, get_client
@@ -36,6 +39,7 @@ from .llm import SqlGenerator
 from .service import QueryService, ServiceError
 from .store import Store
 
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]", "testserver"}
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 # Never returned by the API: real values behind @placeholders stay on the server.
@@ -150,6 +154,11 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     def schema_prompt() -> str:
         return catalog.to_prompt()
 
+    @app.get("/api/limits")
+    def limits() -> dict:
+        return {"max_bytes_billed": settings.max_bytes_billed, "max_rows": settings.max_rows,
+                "default_limit": settings.default_limit, "results_ttl_s": settings.results_ttl_s}
+
     # --- workflow
     @app.post("/api/queries")
     def ask(body: AskBody) -> dict:
@@ -196,6 +205,10 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
         w.writerows(r.rows)
         return Response("﻿" + buf.getvalue(), media_type="text/csv",
                         headers={"Content-Disposition": f'attachment; filename="voxquery-{request_id[:8]}.csv"'})
+
+    # --- the review screen (built with `npm run build` in frontend/); API routes above take priority
+    if FRONTEND_DIST.is_dir():
+        app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")
 
     return app
 
