@@ -1,0 +1,289 @@
+# VoxQuery semantic layer: everything here (plus column names/types from schema_snapshot.json) is sent to the LLM.
+# Nothing else about the data is. Review it like a public document.
+#
+#   tables:     only tables listed here are visible to the LLM (allowlist)
+#   hidden:     column is removed from the prompt and (step 4) blocked by the SQL guard
+#   sensitive:  table holds customer data; the review screen will flag queries that touch it
+#   values:     allowed category values. These ARE data, so add only what you're happy to share.
+#               Fill the TODOs with `python -m scripts.suggest_values` and curate the output yourself.
+#   SQL examples use {table_name}; it becomes the fully qualified `project.dataset.table`.
+#   physical_name: the real BigQuery table name. The LLM only ever sees and writes the short (logical) name;
+#               the backend swaps in the physical name just before a query runs. Defaults to the logical name.
+
+tables:
+  listings:
+    physical_name: joseph_carter_listings
+    description: Property listings for sale or rent. One row per property / project unit.
+    primary_key: [property_id]
+    columns:
+      property_type: {values: [apartment, villa, row_house]}
+      listing_type: {values: [sale, rent]}
+      status: {values: [available, under_offer, sold]}
+      possession_status: {values: [ready_to_move, under_construction]}
+      price: {note: "Only set when listing_type = 'sale'. INR."}
+      monthly_rent: {note: "Only set when listing_type = 'rent'. INR per month."}
+      amenities: {note: "Match one amenity with LOWER(amenities) LIKE '%gym%'."}
+      city: {note: "Compare case-insensitively: LOWER(city) = LOWER('...')."}   # TODO: add values via suggest_values
+      address_line: {hidden: true}
+
+  localities:
+    physical_name: joseph_carter_localities
+    description: One row per locality across 6 cities, with price trends and livability scores.
+    primary_key: [locality_id]
+    columns:
+      transit_type: {values: [metro, suburban_rail, monorail, metro_under_construction]}
+      avg_price_psf: {note: "Average sale price per sq ft in INR; the official figure for price-trend questions."}
+      yoy_growth_pct: {note: "Percent, e.g. 8.5 means 8.5%."}
+      rental_yield_pct: {note: "Percent."}
+
+  builders:
+    physical_name: joseph_carter_builders
+    description: Property developers. One row per builder.
+    primary_key: [builder_id]
+
+  nearby_amenities:
+    physical_name: joseph_carter_nearby_amenities
+    description: Nearest transit station, school, hospital and mall for each listing (several rows per listing).
+    primary_key: [amenity_id]
+    columns:
+      amenity_type: {values: [transit, school, hospital, mall]}
+      transit_type: {note: "Only set when amenity_type = 'transit'."}   # TODO: add values via suggest_values
+      distance_km: {note: "Straight-line distance from the listing."}
+
+  visit_slots:
+    physical_name: joseph_carter_visit_slots
+    description: Bookable site-visit slots per property.
+    primary_key: [slot_id]
+
+  site_visits:
+    physical_name: joseph_carter_site_visits
+    description: Booked site visits. One row per visit.
+    primary_key: [visit_id]
+    sensitive: true
+    columns:
+      booked_via: {values: [ai_agent, relationship_manager]}
+      visit_mode: {values: [in_person, virtual]}
+      status: {values: [scheduled, completed, no_show, cancelled]}
+
+  customers:
+    physical_name: joseph_carter_customers
+    description: Leads and customers. One row per customer.
+    primary_key: [customer_id]
+    sensitive: true
+    columns:
+      customer_type: {values: [first_time_buyer, investor, renter, nri_buyer, existing_owner]}
+      assigned_rm: {hidden: true}
+
+  agent_conversation_logs:
+    physical_name: joseph_carter_agent_logs
+    description: Every turn of conversations between customers and the AI agent (1 Sep - 30 Nov 2026).
+    primary_key: [conversation_id, turn_number]
+    sensitive: true
+    columns:
+      channel: {values: [voice_call, web_chat, whatsapp, mobile_app]}
+      language: {values: [en, hinglish, hi, kn, ta]}
+      intent:
+        values: [property_search, rental_inquiry, refine_search, property_details, emi_calculation,
+                 schedule_site_visit, reschedule_visit, document_status, price_trend_inquiry,
+                 price_negotiation, complaint, agent_handoff]
+      turn_outcome: {values: [success, lead_converted, no_results, clarification_needed, escalated_to_human, error]}
+      agent_log_json: {note: "JSON column. See json_fields below."}
+      # Free text written by customers can contain personal details: never shown to or selectable by the LLM.
+      user_utterance: {hidden: true}
+      agent_response: {hidden: true}
+
+  support_tickets:
+    physical_name: joseph_carter_support_tickets
+    description: Complaint tickets raised by customers.
+    primary_key: [ticket_id]
+    sensitive: true
+    columns:
+      category: {values: [maintenance_unresolved, refund_delay, listing_mismatch, agent_no_show]}
+
+  customer_documents:
+    physical_name: joseph_carter_customer_documents
+    description: Documents per customer and property (agreements, loan papers, etc.) and their processing status.
+    primary_key: [doc_id]
+    sensitive: true
+    columns:
+      source: {values: [agent_query, post_booking, manual_entry]}
+
+  property_transactions:
+    physical_name: joseph_carter_property_transactions
+    description: Historical property sales, Dec 2024 - Nov 2026. One row per sale.
+    primary_key: [txn_id]
+    columns:
+      txn_type: {values: [primary, resale]}
+
+joins:
+  - listings.locality_id = localities.locality_id
+  - listings.builder_id = builders.builder_id
+  - nearby_amenities.property_id = listings.property_id   # many per listing
+  - visit_slots.property_id = listings.property_id        # many per listing
+  - site_visits.property_id = listings.property_id
+  - site_visits.customer_id = customers.customer_id
+  - customers.owned_property_id = listings.property_id
+  - agent_conversation_logs.customer_id = customers.customer_id
+  - agent_conversation_logs.property_id = listings.property_id
+  - site_visits.conversation_id = agent_conversation_logs.conversation_id
+  - support_tickets.customer_id = customers.customer_id
+  - support_tickets.conversation_id = agent_conversation_logs.conversation_id
+  - customer_documents.customer_id = customers.customer_id
+  - customer_documents.property_id = listings.property_id
+  - property_transactions.locality_id = localities.locality_id
+
+json_fields:
+  agent_conversation_logs.agent_log_json:
+    asr_confidence: FLOAT
+    intent_confidence: FLOAT
+    entities: OBJECT
+    generated_query: STRING
+    tool_calls: ARRAY
+    rows_returned: INTEGER
+    latency_breakdown_ms: OBJECT
+    tokens: OBJECT
+    model_version: STRING      # re-agent-v2.3.1 before 1 Nov 2026, re-agent-v2.4.0 after
+    error: STRING
+    visit_id: STRING           # = site_visits.visit_id on lead_converted turns
+    ticket_id: STRING          # = support_tickets.ticket_id
+    emi_result: OBJECT
+    escalation_reason: STRING
+
+rules:
+  - Write BigQuery Standard SQL. Exactly one SELECT statement (a WITH clause is fine). No DML, DDL or scripting.
+  - Use fully qualified table names exactly as shown, in backticks.
+  - Use only the tables and columns listed. Never use SELECT *; name the columns you need.
+  - Always end with LIMIT (default 100, at most 500) unless the result is a single aggregate row.
+  - Sale prices are in listings.price, rents in listings.monthly_rent. Always filter listing_type to match and never mix the two.
+  - Money is INR. 1 lakh = 100000, 1 crore = 10000000.
+  - Property searches show only status = 'available' unless the user asks otherwise.
+  - Distance to metro/schools/etc. per listing comes from nearby_amenities (more precise than localities.transit_distance_km).
+  - nearby_amenities and visit_slots have many rows per listing. Aggregate them (MIN, COUNT) or use EXISTS so listings are not duplicated.
+  - Read JSON with JSON_VALUE(agent_log_json, '$.field') for strings and LAX_FLOAT64(agent_log_json.field) / LAX_INT64(...) for numbers.
+  - BOOLEAN columns are filtered as `WHERE col` / `COUNTIF(col)`.
+  - For calendar dates from TIMESTAMP columns use DATE(col, 'Asia/Kolkata').
+  - Text comparisons on names should be case-insensitive (LOWER(a) = LOWER(b)).
+  - Percentages: ROUND(100 * COUNTIF(cond) / COUNT(*), 1).
+  - If the question is ambiguous or needs data not in these tables, ask a clarifying question instead of guessing.
+
+examples:
+  - question: 3 BHK apartments for sale under 1.5 crore within 1 km of a metro station
+    sql: |
+      SELECT l.property_id, l.project_name, l.city, l.locality, l.bhk, l.area_sqft, l.price,
+             MIN(a.distance_km) AS metro_distance_km
+      FROM {listings} AS l
+      JOIN {nearby_amenities} AS a ON a.property_id = l.property_id
+      WHERE l.listing_type = 'sale' AND l.status = 'available'
+        AND l.property_type = 'apartment' AND l.bhk = 3 AND l.price <= 15000000
+        AND a.amenity_type = 'transit' AND a.transit_type = 'metro' AND a.distance_km <= 1
+      GROUP BY l.property_id, l.project_name, l.city, l.locality, l.bhk, l.area_sqft, l.price
+      ORDER BY l.price
+      LIMIT 100
+
+  - question: Average rent of available 2 BHK flats in each locality
+    sql: |
+      SELECT city, locality, COUNT(*) AS listings, ROUND(AVG(monthly_rent)) AS avg_monthly_rent
+      FROM {listings}
+      WHERE listing_type = 'rent' AND status = 'available' AND bhk = 2
+      GROUP BY city, locality
+      ORDER BY avg_monthly_rent DESC
+      LIMIT 100
+
+  - question: Which localities have the best rental yield?
+    sql: |
+      SELECT city, locality_name, avg_price_psf, yoy_growth_pct, rental_yield_pct
+      FROM {localities}
+      ORDER BY rental_yield_pct DESC
+      LIMIT 10
+
+  - question: Ready-to-move villas from builders with less than 6 months average delay
+    sql: |
+      SELECT l.property_id, l.project_name, b.builder_name, b.avg_delay_months, b.rating,
+             l.city, l.locality, l.bhk, l.price
+      FROM {listings} AS l
+      JOIN {builders} AS b ON b.builder_id = l.builder_id
+      WHERE l.property_type = 'villa' AND l.possession_status = 'ready_to_move'
+        AND l.listing_type = 'sale' AND l.status = 'available' AND b.avg_delay_months < 6
+      ORDER BY b.rating DESC, l.price
+      LIMIT 100
+
+  - question: Error rate of the agent by model version
+    sql: |
+      SELECT JSON_VALUE(agent_log_json, '$.model_version') AS model_version,
+             COUNT(*) AS turns,
+             ROUND(100 * COUNTIF(turn_outcome = 'error') / COUNT(*), 2) AS error_rate_pct
+      FROM {agent_conversation_logs}
+      GROUP BY model_version
+      ORDER BY model_version
+      LIMIT 100
+
+  - question: For voice calls, how does ASR confidence and clarification rate vary by language?
+    sql: |
+      SELECT language, COUNT(*) AS turns,
+             ROUND(AVG(LAX_FLOAT64(agent_log_json.asr_confidence)), 3) AS avg_asr_confidence,
+             ROUND(100 * COUNTIF(turn_outcome = 'clarification_needed') / COUNT(*), 1) AS clarification_pct
+      FROM {agent_conversation_logs}
+      WHERE channel = 'voice_call'
+      GROUP BY language
+      ORDER BY avg_asr_confidence
+      LIMIT 100
+
+  - question: Average response latency per channel
+    sql: |
+      SELECT channel, COUNT(*) AS turns, ROUND(AVG(latency_ms)) AS avg_latency_ms,
+             APPROX_QUANTILES(latency_ms, 100)[OFFSET(95)] AS p95_latency_ms
+      FROM {agent_conversation_logs}
+      GROUP BY channel
+      ORDER BY avg_latency_ms DESC
+      LIMIT 100
+
+  - question: Site visit to booking conversion rate by builder
+    sql: |
+      SELECT b.builder_name, b.rating, COUNT(*) AS completed_visits,
+             COUNTIF(v.converted_to_booking) AS bookings,
+             ROUND(100 * COUNTIF(v.converted_to_booking) / COUNT(*), 1) AS conversion_pct
+      FROM {site_visits} AS v
+      JOIN {listings} AS l ON l.property_id = v.property_id
+      JOIN {builders} AS b ON b.builder_id = l.builder_id
+      WHERE v.status = 'completed'
+      GROUP BY b.builder_name, b.rating
+      ORDER BY conversion_pct DESC
+      LIMIT 100
+
+  - question: Average resolution time and CSAT by complaint category
+    sql: |
+      SELECT category, COUNT(*) AS tickets,
+             ROUND(AVG(resolution_hours), 1) AS avg_resolution_hours,
+             ROUND(AVG(csat), 2) AS avg_csat
+      FROM {support_tickets}
+      GROUP BY category
+      ORDER BY avg_resolution_hours DESC
+      LIMIT 100
+
+  - question: Monthly median price per sq ft of transactions in each city
+    sql: |
+      SELECT city, DATE_TRUNC(txn_date, MONTH) AS month, COUNT(*) AS transactions,
+             APPROX_QUANTILES(price_per_sqft, 2)[OFFSET(1)] AS median_price_per_sqft
+      FROM {property_transactions}
+      GROUP BY city, month
+      ORDER BY city, month
+      LIMIT 500
+
+  - question: How many open site-visit slots does each city have in December 2026?
+    sql: |
+      SELECT l.city, COUNT(*) AS open_slots
+      FROM {visit_slots} AS s
+      JOIN {listings} AS l ON l.property_id = s.property_id
+      WHERE NOT s.is_booked AND s.slot_date BETWEEN '2026-12-01' AND '2026-12-31'
+      GROUP BY l.city
+      ORDER BY open_slots DESC
+      LIMIT 100
+
+  - question: Average lead score and bookings by customer type
+    sql: |
+      SELECT customer_type, COUNT(*) AS customers, ROUND(AVG(lead_score), 1) AS avg_lead_score,
+             SUM(bookings) AS total_bookings
+      FROM {customers}
+      GROUP BY customer_type
+      ORDER BY avg_lead_score DESC
+      LIMIT 100

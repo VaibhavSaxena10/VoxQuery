@@ -1,0 +1,6 @@
+import os
+
+# Tests never use your real .env project: fixed values, set before app modules are imported.
+os.environ["GCP_PROJECT"] = "test-project"
+os.environ["BQ_DATASET"] = "VoxQuery"
+os.environ["EXPECTED_SERVICE_ACCOUNT"] = ""

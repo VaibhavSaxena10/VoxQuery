@@ -1,0 +1,44 @@
+"""Settings, read from environment variables or the repo-root .env file."""
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+BACKEND_DIR = REPO_ROOT / "backend"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", extra="ignore")
+
+    # BigQuery
+    gcp_project: str  # required: set GCP_PROJECT in .env
+    bq_dataset: str = "VoxQuery"
+    bq_location: str = "US"
+    # The app must run as this read-only identity (never as your own account).
+    # Defaults to voxquery-reader@<gcp_project>.iam.gserviceaccount.com
+    expected_service_account: str = ""
+
+    # Catalog: the only description of the data the LLM will ever see
+    schema_snapshot_path: Path = BACKEND_DIR / "catalog" / "schema_snapshot.json"
+    semantic_layer_path: Path = BACKEND_DIR / "catalog" / "semantic_layer.yaml"
+
+    # LLM (used from step 3)
+    openrouter_api_key: str = ""
+    openrouter_models: str = "nvidia/nemotron-3-ultra-550b-a55b:free,google/gemma-4-31b-it:free"
+
+    # Server: localhost only until login exists (phase 2)
+    host: str = "127.0.0.1"
+    port: int = 8000
+
+    @model_validator(mode="after")
+    def _default_service_account(self) -> "Settings":
+        if not self.expected_service_account:
+            self.expected_service_account = f"voxquery-reader@{self.gcp_project}.iam.gserviceaccount.com"
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

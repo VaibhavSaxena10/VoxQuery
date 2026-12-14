@@ -1,0 +1,880 @@
+{
+ "_note": "Metadata only (names, types, descriptions). Refresh from BigQuery with: python -m scripts.export_schema",
+ "_source": "exported from BigQuery table metadata",
+ "tables": {
+  "agent_conversation_logs": [
+   {
+    "name": "conversation_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Session ID shared by all turns of one conversation"
+   },
+   {
+    "name": "turn_number",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Position of the turn within the conversation"
+   },
+   {
+    "name": "timestamp",
+    "type": "TIMESTAMP",
+    "mode": "NULLABLE",
+    "description": "Time of the turn"
+   },
+   {
+    "name": "customer_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "FK to customers"
+   },
+   {
+    "name": "customer_type",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Customer segment"
+   },
+   {
+    "name": "channel",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Channel of the conversation"
+   },
+   {
+    "name": "language",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Language the user spoke"
+   },
+   {
+    "name": "user_utterance",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "What the user said"
+   },
+   {
+    "name": "intent",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Intent classified by the agent"
+   },
+   {
+    "name": "property_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "FK to listings, blank if none"
+   },
+   {
+    "name": "agent_log_json",
+    "type": "JSON",
+    "mode": "NULLABLE",
+    "description": "Agent trace: ASR/intent confidence, entities, generated SQL, tool calls, latency breakdown, tokens, model version, error"
+   },
+   {
+    "name": "agent_response",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Agent reply"
+   },
+   {
+    "name": "latency_ms",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Total response latency in ms"
+   },
+   {
+    "name": "sentiment_score",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "User sentiment, -1 to 1"
+   },
+   {
+    "name": "turn_outcome",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Outcome of the turn"
+   }
+  ],
+  "builders": [
+   {
+    "name": "builder_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Builder ID"
+   },
+   {
+    "name": "builder_name",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Developer name"
+   },
+   {
+    "name": "rera_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Promoter registration number"
+   },
+   {
+    "name": "headquarters_city",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "HQ city"
+   },
+   {
+    "name": "founded_year",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Year founded"
+   },
+   {
+    "name": "projects_delivered",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Projects delivered to date"
+   },
+   {
+    "name": "avg_delay_months",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Average possession delay in months"
+   },
+   {
+    "name": "rating",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Customer rating, 1-5"
+   },
+   {
+    "name": "active_projects",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Listings in this dataset"
+   }
+  ],
+  "customer_documents": [
+   {
+    "name": "doc_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Document ID"
+   },
+   {
+    "name": "customer_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "FK to customers"
+   },
+   {
+    "name": "property_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "FK to listings"
+   },
+   {
+    "name": "doc_type",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Document type"
+   },
+   {
+    "name": "status",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Current status"
+   },
+   {
+    "name": "source",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "How the document entered the system"
+   },
+   {
+    "name": "submitted_at",
+    "type": "TIMESTAMP",
+    "mode": "NULLABLE",
+    "description": "Submitted"
+   },
+   {
+    "name": "updated_at",
+    "type": "TIMESTAMP",
+    "mode": "NULLABLE",
+    "description": "Last update"
+   },
+   {
+    "name": "expected_completion",
+    "type": "DATE",
+    "mode": "NULLABLE",
+    "description": "Expected completion date"
+   }
+  ],
+  "customers": [
+   {
+    "name": "customer_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Customer / lead ID"
+   },
+   {
+    "name": "customer_type",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Customer segment"
+   },
+   {
+    "name": "home_city",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Where the customer lives (abroad for NRIs)"
+   },
+   {
+    "name": "preferred_city",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "City they want property in"
+   },
+   {
+    "name": "preferred_language",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Most used language"
+   },
+   {
+    "name": "preferred_channel",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Most used channel"
+   },
+   {
+    "name": "budget_band",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Budget range"
+   },
+   {
+    "name": "lead_source",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Acquisition source"
+   },
+   {
+    "name": "signup_date",
+    "type": "DATE",
+    "mode": "NULLABLE",
+    "description": "Date the lead was created"
+   },
+   {
+    "name": "assigned_rm",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Assigned relationship manager"
+   },
+   {
+    "name": "owned_property_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "FK to listings, for existing owners"
+   },
+   {
+    "name": "total_conversations",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Conversations with the agent"
+   },
+   {
+    "name": "total_site_visits",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Site visits booked"
+   },
+   {
+    "name": "bookings",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Visits that converted to a booking"
+   },
+   {
+    "name": "lead_score",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "0-100 engagement score"
+   },
+   {
+    "name": "last_active_at",
+    "type": "TIMESTAMP",
+    "mode": "NULLABLE",
+    "description": "Last agent interaction"
+   }
+  ],
+  "listings": [
+   {
+    "name": "property_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Listing ID"
+   },
+   {
+    "name": "project_name",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Project name"
+   },
+   {
+    "name": "builder_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "FK to builders"
+   },
+   {
+    "name": "locality_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "FK to localities"
+   },
+   {
+    "name": "city",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "City"
+   },
+   {
+    "name": "locality",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Locality"
+   },
+   {
+    "name": "address_line",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Street address"
+   },
+   {
+    "name": "pincode",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Postal code"
+   },
+   {
+    "name": "latitude",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Project latitude"
+   },
+   {
+    "name": "longitude",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Project longitude"
+   },
+   {
+    "name": "landmark",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Nearby landmark"
+   },
+   {
+    "name": "property_type",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Type of property"
+   },
+   {
+    "name": "bhk",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Bedrooms"
+   },
+   {
+    "name": "area_sqft",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Carpet area"
+   },
+   {
+    "name": "price",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Sale price INR (sale listings)"
+   },
+   {
+    "name": "monthly_rent",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Monthly rent INR (rent listings)"
+   },
+   {
+    "name": "listing_type",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "sale or rent"
+   },
+   {
+    "name": "status",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Availability status"
+   },
+   {
+    "name": "possession_status",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Ready or under construction"
+   },
+   {
+    "name": "possession_date",
+    "type": "DATE",
+    "mode": "NULLABLE",
+    "description": "Expected possession date"
+   },
+   {
+    "name": "floor",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Floor"
+   },
+   {
+    "name": "facing",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Facing direction"
+   },
+   {
+    "name": "amenities",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Semicolon-separated amenities"
+   },
+   {
+    "name": "project_rera_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Project RERA ID"
+   },
+   {
+    "name": "listed_date",
+    "type": "DATE",
+    "mode": "NULLABLE",
+    "description": "Date listed"
+   }
+  ],
+  "localities": [
+   {
+    "name": "locality_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Locality ID"
+   },
+   {
+    "name": "locality_name",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Locality"
+   },
+   {
+    "name": "city",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "City"
+   },
+   {
+    "name": "state",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "State"
+   },
+   {
+    "name": "pincode",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Postal code"
+   },
+   {
+    "name": "latitude",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Approximate centre latitude"
+   },
+   {
+    "name": "longitude",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Approximate centre longitude"
+   },
+   {
+    "name": "zone",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Zone within the city"
+   },
+   {
+    "name": "nearest_transit",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Nearest metro / rail / monorail station"
+   },
+   {
+    "name": "transit_type",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Type of the nearest station"
+   },
+   {
+    "name": "transit_distance_km",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Distance from centre to the station"
+   },
+   {
+    "name": "airport_distance_km",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Distance to the airport"
+   },
+   {
+    "name": "nearest_it_hub",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Nearest employment hub"
+   },
+   {
+    "name": "avg_price_psf",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Average price per sq ft (INR)"
+   },
+   {
+    "name": "yoy_growth_pct",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Price growth over the last 12 months"
+   },
+   {
+    "name": "rental_yield_pct",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Typical rental yield"
+   },
+   {
+    "name": "infra_score",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "0-10"
+   },
+   {
+    "name": "connectivity_score",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "0-10"
+   },
+   {
+    "name": "safety_score",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "0-10"
+   },
+   {
+    "name": "upcoming_infra",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Upcoming infrastructure"
+   }
+  ],
+  "nearby_amenities": [
+   {
+    "name": "amenity_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Amenity row ID"
+   },
+   {
+    "name": "property_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "FK to listings"
+   },
+   {
+    "name": "amenity_type",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Kind of place"
+   },
+   {
+    "name": "transit_type",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Type of station, for transit rows"
+   },
+   {
+    "name": "name",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Place name"
+   },
+   {
+    "name": "distance_km",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Straight-line distance"
+   },
+   {
+    "name": "walk_minutes",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Approximate walking time"
+   }
+  ],
+  "property_transactions": [
+   {
+    "name": "txn_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Transaction ID"
+   },
+   {
+    "name": "txn_date",
+    "type": "DATE",
+    "mode": "NULLABLE",
+    "description": "Sale date"
+   },
+   {
+    "name": "city",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "City"
+   },
+   {
+    "name": "locality_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "FK to localities"
+   },
+   {
+    "name": "locality",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Locality"
+   },
+   {
+    "name": "project_name",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Project name"
+   },
+   {
+    "name": "txn_type",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Primary or resale"
+   },
+   {
+    "name": "bhk",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Bedrooms"
+   },
+   {
+    "name": "area_sqft",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Carpet area"
+   },
+   {
+    "name": "price",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Sale price INR"
+   },
+   {
+    "name": "price_per_sqft",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Price per sq ft INR"
+   }
+  ],
+  "site_visits": [
+   {
+    "name": "visit_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Visit / booking ID"
+   },
+   {
+    "name": "customer_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "FK to customers"
+   },
+   {
+    "name": "property_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "FK to listings"
+   },
+   {
+    "name": "conversation_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Conversation that booked it, blank if booked by an RM"
+   },
+   {
+    "name": "booked_via",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Who booked the visit"
+   },
+   {
+    "name": "booked_at",
+    "type": "TIMESTAMP",
+    "mode": "NULLABLE",
+    "description": "When the visit was booked"
+   },
+   {
+    "name": "visit_date",
+    "type": "DATE",
+    "mode": "NULLABLE",
+    "description": "Visit date"
+   },
+   {
+    "name": "slot_time",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Visit time"
+   },
+   {
+    "name": "visit_mode",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "In person or virtual"
+   },
+   {
+    "name": "was_rescheduled",
+    "type": "BOOLEAN",
+    "mode": "NULLABLE",
+    "description": "Rescheduled at least once"
+   },
+   {
+    "name": "status",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Visit status"
+   },
+   {
+    "name": "feedback_rating",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "1-5, completed visits only"
+   },
+   {
+    "name": "converted_to_booking",
+    "type": "BOOLEAN",
+    "mode": "NULLABLE",
+    "description": "Customer booked the property"
+   }
+  ],
+  "support_tickets": [
+   {
+    "name": "ticket_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Ticket ID"
+   },
+   {
+    "name": "customer_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "FK to customers"
+   },
+   {
+    "name": "conversation_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Conversation that raised it"
+   },
+   {
+    "name": "category",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Complaint category"
+   },
+   {
+    "name": "priority",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Priority"
+   },
+   {
+    "name": "channel",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Channel"
+   },
+   {
+    "name": "escalated_to_human",
+    "type": "BOOLEAN",
+    "mode": "NULLABLE",
+    "description": "Handed to a human agent"
+   },
+   {
+    "name": "status",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Ticket status"
+   },
+   {
+    "name": "created_at",
+    "type": "TIMESTAMP",
+    "mode": "NULLABLE",
+    "description": "Created"
+   },
+   {
+    "name": "resolved_at",
+    "type": "TIMESTAMP",
+    "mode": "NULLABLE",
+    "description": "Resolved"
+   },
+   {
+    "name": "resolution_hours",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Hours to resolve"
+   },
+   {
+    "name": "csat",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Satisfaction, 1-5"
+   }
+  ],
+  "visit_slots": [
+   {
+    "name": "slot_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Slot ID"
+   },
+   {
+    "name": "property_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "FK to listings"
+   },
+   {
+    "name": "slot_date",
+    "type": "DATE",
+    "mode": "NULLABLE",
+    "description": "Date"
+   },
+   {
+    "name": "slot_time",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Time of day"
+   },
+   {
+    "name": "is_booked",
+    "type": "BOOLEAN",
+    "mode": "NULLABLE",
+    "description": "Whether the slot is taken"
+   }
+  ]
+ }
+}

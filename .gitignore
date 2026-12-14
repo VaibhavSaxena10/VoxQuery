@@ -1,0 +1,13 @@
+# secrets
+.env
+*.key.json
+credentials*.json
+# data never belongs in the repo
+real_estate_dataset/
+*.csv
+values_review.txt
+*.db
+# python
+.venv/
+__pycache__/
+.pytest_cache/
