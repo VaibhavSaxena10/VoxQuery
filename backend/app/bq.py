@@ -163,7 +163,7 @@ def execute(
             job.cancel()  # type: ignore[possibly-undefined]
         except Exception:  # noqa: BLE001
             pass
-        raise QueryError(_first_line(str(e))) from e
+        raise QueryError(first_line(str(e))) from e
     return QueryResult(
         columns=[{"name": f.name, "type": f.field_type} for f in it.schema],
         rows=rows,
@@ -197,7 +197,7 @@ def _jsonable(v):
     return str(v)
 
 
-def _first_line(msg: str) -> str:
+def first_line(msg: str) -> str:
     # "400 POST https://bigquery.googleapis.com/...: Unrecognized name: x" -> "Unrecognized name: x"
     line = msg.strip().splitlines()[0] if msg.strip() else msg
     return re.sub(r"^\d{3} \w+ https?://\S+: ", "", line)
@@ -210,7 +210,7 @@ def error_for_llm(msg: str, physical_to_logical: dict[str, str]) -> str:
     table names are mapped back to the logical names the LLM knows. Execution errors never use this:
     they are never sent to the LLM at all.
     """
-    line = _first_line(msg)
+    line = first_line(msg)
     line = re.sub(r"'[^']*'", "'…'", line)
     line = re.sub(r'"[^"]*"', '"…"', line)
     for physical in sorted(physical_to_logical, key=len, reverse=True):

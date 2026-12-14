@@ -35,6 +35,16 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 4000
     llm_max_repairs: int = 2
 
+    # AI critic: advisory warnings on generated SQL (rule checks always run)
+    critic_enabled: bool = True
+    critic_models: str = ""   # empty = same as openrouter_models
+
+    # Audit log (SQLite, local, git-ignored) and in-memory results for CSV export
+    db_path: Path = BACKEND_DIR / "voxquery.db"
+    results_ttl_s: int = 1800
+    # Who approves, until login exists (phase 2). Taken from config, never from the request.
+    local_user: str = "local-user"
+
     # SQL guard: rows returned per query
     default_limit: int = 100
     max_rows: int = 500

@@ -8,7 +8,7 @@ Ask questions about a real estate dataset in BigQuery in plain English. An LLM w
 - [x] Step 3: SQL generation via OpenRouter (privacy-strict free models, redaction, self-repair)
 - [x] Step 4: SQL guard (SELECT-only, catalog tables and visible columns only, no UDFs/table functions, LIMIT enforced)
 - [x] Step 5: execution (read-only, bytes cap, parameters bound not pasted), dry-run repair loop, CLI ask → approve → run
-- [ ] Step 6: API + audit log, plus an AI critic that adds warnings (never approves)
+- [x] Step 6: web API, SQLite audit log (SQL only, never results), single-use approval tied to the reviewed SQL, rule + AI critic warnings, local-only request protection
 - [ ] Steps 7–8: review UI, evals
 
 ## Setup
@@ -33,7 +33,19 @@ Run from `backend/`:
 | `python -m app` | API on http://127.0.0.1:8000 (localhost only) |
 | `python -m pytest` | tests |
 
-Endpoints: `/api/health`, `/api/schema` (JSON), `/api/schema/prompt` (the exact text the LLM receives).
+Endpoints (state-changing ones need the header `X-VoxQuery: 1`):
+
+| Method | Path | Does |
+|---|---|---|
+| GET | `/api/health` | read-only connection report |
+| GET | `/api/schema`, `/api/schema/prompt` | what the AI is allowed to know |
+| POST | `/api/queries` `{question}` | AI writes SQL → guard → dry run → critic; returns it for review (nothing runs) |
+| GET | `/api/queries`, `/api/queries/{id}` | history / one request (audit log) |
+| POST | `/api/queries/{id}/check` `{sql}` | guard + dry run of edited SQL (nothing runs) |
+| POST | `/api/queries/{id}/approve` `{sql, review_hash, confirm_explanation, reason?}` | re-check, run once, return results |
+| POST | `/api/queries/{id}/reject` `{reason, regenerate?}` | reject; optionally regenerate using your (redacted) feedback |
+| POST | `/api/queries/{id}/clarify` `{answer}` | answer the AI's clarifying question |
+| GET | `/api/queries/{id}/results.csv` | CSV of results you just ran (in memory for 30 min) |
 
 ## What the LLM sees
 Only `backend/catalog/schema_snapshot.json` (column names, types, descriptions) combined with `backend/catalog/semantic_layer.yaml` (descriptions, allowed values, join keys, rules, examples). Columns marked `hidden` are left out of the prompt entirely. Check `/api/schema/prompt` after any change.

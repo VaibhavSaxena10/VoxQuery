@@ -31,10 +31,18 @@ class RedactedText:
         return set(self.values)
 
 
-def redact(text: str) -> RedactedText:
+def redact(text: str, base: dict[str, str] | None = None) -> RedactedText:
+    """base: placeholders already issued (e.g. for the question) so feedback text continues the
+    numbering and reuses the same placeholder for a value seen before. .values holds only the
+    newly issued placeholders."""
+    base = base or {}
     values: dict[str, str] = {}
-    seen: dict[str, str] = {}  # same value twice -> same placeholder
+    seen: dict[str, str] = {v: k for k, v in base.items()}  # same value twice -> same placeholder
     counters: dict[str, int] = {}
+    for name in base:
+        kind, _, n = name.rpartition("_")
+        if n.isdigit():
+            counters[kind] = max(counters.get(kind, 0), int(n))
 
     for kind, pattern in _PATTERNS:
         def replace(m: re.Match[str], kind: str = kind) -> str:
