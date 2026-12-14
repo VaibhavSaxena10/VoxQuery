@@ -24,9 +24,16 @@ class Settings(BaseSettings):
     schema_snapshot_path: Path = BACKEND_DIR / "catalog" / "schema_snapshot.json"
     semantic_layer_path: Path = BACKEND_DIR / "catalog" / "semantic_layer.yaml"
 
-    # LLM (used from step 3)
+    # LLM via OpenRouter
     openrouter_api_key: str = ""
-    openrouter_models: str = "nvidia/nemotron-3-ultra-550b-a55b:free,google/gemma-4-31b-it:free"
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    # Tried in order; later ones are used only if earlier ones are rate-limited or down.
+    openrouter_models: str = "meta/muse-ember-1.1:free,recursive/flint-v1.1:free"
+    # "deny" = only providers that don't store/train on prompts. "allow" may be needed for some free models.
+    openrouter_data_collection: str = "deny"
+    llm_timeout_s: float = 120
+    llm_max_tokens: int = 4000
+    llm_max_repairs: int = 2
 
     # Server: localhost only until login exists (phase 2)
     host: str = "127.0.0.1"

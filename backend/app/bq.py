@@ -95,3 +95,16 @@ def check_connection(
 
     report.ok = not report.problems
     return report
+
+
+def query_parameters(values: dict[str, str]) -> list[bigquery.ScalarQueryParameter]:
+    """Placeholder values from redact() become typed query parameters, never SQL text."""
+    return [bigquery.ScalarQueryParameter(name, "STRING", value) for name, value in values.items()]
+
+
+def dry_run(client: bigquery.Client, sql: str, params: dict[str, str] | None = None) -> int:
+    """Validate SQL and return the bytes it would scan. Reads no data. Raises on invalid SQL."""
+    cfg = bigquery.QueryJobConfig(
+        dry_run=True, use_query_cache=False, query_parameters=query_parameters(params or {})
+    )
+    return client.query(sql, job_config=cfg).total_bytes_processed
