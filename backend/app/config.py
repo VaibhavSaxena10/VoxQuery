@@ -35,6 +35,14 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 4000
     llm_max_repairs: int = 2
 
+    # SQL guard: rows returned per query
+    default_limit: int = 100
+    max_rows: int = 500
+
+    # Execution: BigQuery refuses (and doesn't bill) any query that would scan more than this
+    max_bytes_billed: int = 200 * 1024 * 1024   # 200 MB; the whole dataset is ~30 MB
+    query_timeout_s: float = 60
+
     # Server: localhost only until login exists (phase 2)
     host: str = "127.0.0.1"
     port: int = 8000

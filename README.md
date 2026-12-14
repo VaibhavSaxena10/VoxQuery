@@ -6,7 +6,10 @@ Ask questions about a real estate dataset in BigQuery in plain English. An LLM w
 - [x] Step 1: project skeleton, read-only connection check
 - [x] Step 2: catalog (what the LLM is allowed to know) + `/api/schema`
 - [x] Step 3: SQL generation via OpenRouter (privacy-strict free models, redaction, self-repair)
-- [ ] Steps 4–8: SQL guard, dry run / execute, API + audit log, review UI, evals
+- [x] Step 4: SQL guard (SELECT-only, catalog tables and visible columns only, no UDFs/table functions, LIMIT enforced)
+- [x] Step 5: execution (read-only, bytes cap, parameters bound not pasted), dry-run repair loop, CLI ask → approve → run
+- [ ] Step 6: API + audit log, plus an AI critic that adds warnings (never approves)
+- [ ] Steps 7–8: review UI, evals
 
 ## Setup
 ```bash
@@ -26,6 +29,7 @@ Run from `backend/`:
 | `python -m scripts.suggest_values > values_review.txt` | distinct category values **for you to curate**; don't share the output |
 | `python -m scripts.ask "question" --dry-run` | shows the SQL the AI writes; dry run validates it without reading data |
 | `python -m scripts.compare_models` | runs `evals/questions.yaml` through each model: valid / clarify / invalid / speed |
+| `python -m scripts.run "question"` | the full flow in the terminal: SQL → checks → **you approve** → results (`--csv`, `--sql-file`) |
 | `python -m app` | API on http://127.0.0.1:8000 (localhost only) |
 | `python -m pytest` | tests |
 

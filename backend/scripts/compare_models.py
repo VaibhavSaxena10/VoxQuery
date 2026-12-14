@@ -51,7 +51,7 @@ for model in models:
             print(f"  CLARIFY  {q}\n           -> {g.answer.clarifying_question}")
         else:
             try:
-                dry_run(bq, g.physical_sql, g.parameters)
+                dry_run(bq, g.guard.physical_sql, g.parameters)
                 valid += 1
                 print(f"  OK       {q}  ({g.latency_ms} ms)")
             except Exception as e:  # noqa: BLE001

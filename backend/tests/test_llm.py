@@ -48,7 +48,7 @@ def test_happy_path_and_physical_names(catalog):
     gen, fake = make(catalog, [ok(f"SELECT city FROM {FQ}.listings` LIMIT 5")])
     g = gen.generate("cities with listings")
     assert g.answer.status == "ok" and g.model == "model-a" and g.attempts == 1
-    assert "joseph_carter_listings" in g.physical_sql
+    assert "joseph_carter_listings" in g.guard.physical_sql
     req = fake.requests[0]
     assert req["temperature"] == 0
     assert req["extra_body"]["provider"]["data_collection"] == "deny"
@@ -115,7 +115,7 @@ def test_invented_placeholder_is_rejected(catalog):
         ok(f"SELECT 1 AS x FROM {FQ}.customers` LIMIT 1"),
     ])
     g = gen.generate("customers")
-    assert "placeholders that are not in the question" in g.errors[0]
+    assert "unknown query parameters: @id_7" in g.errors[0]
 
 
 def test_multiple_statements_rejected(catalog):
@@ -129,7 +129,7 @@ def test_multiple_statements_rejected(catalog):
 def test_clarify(catalog):
     gen, _ = make(catalog, [json.dumps({"status": "clarify", "clarifying_question": "Which city?"})])
     g = gen.generate("cheap flats near metro")
-    assert g.answer.status == "clarify" and g.physical_sql == ""
+    assert g.answer.status == "clarify" and g.guard is None
 
 
 @pytest.mark.parametrize("raw", [

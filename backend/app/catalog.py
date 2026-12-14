@@ -84,6 +84,9 @@ class Catalog:
         """Real BigQuery table ID (project.dataset.table), for the backend only."""
         return f"{self.project}.{self.dataset}.{self.tables[table].physical_name}"
 
+    def physical_to_logical(self) -> dict[str, str]:
+        return {t.physical_name: t.name for t in self.tables.values()}
+
     def to_physical_sql(self, sql: str) -> str:
         """Swap the logical table names in LLM-written SQL for the real BigQuery names.
 

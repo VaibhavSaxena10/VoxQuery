@@ -1,6 +1,7 @@
 """BigQuery access. Step 1: client creation and a connection / least-privilege check."""
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass, field
 
 import google.auth
@@ -108,3 +109,110 @@ def dry_run(client: bigquery.Client, sql: str, params: dict[str, str] | None = N
         dry_run=True, use_query_cache=False, query_parameters=query_parameters(params or {})
     )
     return client.query(sql, job_config=cfg).total_bytes_processed
+
+
+# ---------------------------------------------------------------------------------------------
+# Step 5: execution
+# ---------------------------------------------------------------------------------------------
+class QueryError(RuntimeError):
+    """A query failed in BigQuery. For the human only: never sent to the LLM (it may quote data)."""
+
+
+@dataclass
+class QueryResult:
+    columns: list[dict[str, str]]   # [{"name": ..., "type": ...}]
+    rows: list[list]                # JSON-safe values
+    row_count: int                  # rows returned
+    total_rows: int                 # rows the query produced (more than row_count if truncated)
+    bytes_processed: int
+    bytes_billed: int
+    cache_hit: bool
+    job_id: str
+    duration_ms: int
+
+    @property
+    def truncated(self) -> bool:
+        return self.total_rows > self.row_count
+
+
+def execute(
+    client: bigquery.Client,
+    physical_sql: str,
+    params: dict[str, str] | None = None,
+    *,
+    max_bytes_billed: int,
+    max_rows: int,
+    timeout_s: float,
+) -> QueryResult:
+    """Run an APPROVED, guard-checked query. BigQuery itself refuses to scan past max_bytes_billed."""
+    import time
+
+    cfg = bigquery.QueryJobConfig(
+        maximum_bytes_billed=max_bytes_billed,
+        query_parameters=query_parameters(params or {}),
+        use_query_cache=True,
+        labels={"app": "voxquery"},
+    )
+    started = time.monotonic()
+    try:
+        job = client.query(physical_sql, job_config=cfg)
+        it = job.result(timeout=timeout_s, max_results=max_rows)
+        rows = [[_jsonable(v) for v in row.values()] for row in it]
+    except Exception as e:  # noqa: BLE001 - any BigQuery/API/timeout failure goes to the human
+        try:
+            job.cancel()  # type: ignore[possibly-undefined]
+        except Exception:  # noqa: BLE001
+            pass
+        raise QueryError(_first_line(str(e))) from e
+    return QueryResult(
+        columns=[{"name": f.name, "type": f.field_type} for f in it.schema],
+        rows=rows,
+        row_count=len(rows),
+        total_rows=it.total_rows or len(rows),
+        bytes_processed=job.total_bytes_processed or 0,
+        bytes_billed=job.total_bytes_billed or 0,
+        cache_hit=bool(job.cache_hit),
+        job_id=job.job_id,
+        duration_ms=int((time.monotonic() - started) * 1000),
+    )
+
+
+def _jsonable(v):
+    import base64
+    import datetime as dt
+    import decimal
+
+    if v is None or isinstance(v, (bool, int, float, str)):
+        return v
+    if isinstance(v, decimal.Decimal):
+        return float(v)
+    if isinstance(v, (dt.datetime, dt.date, dt.time)):
+        return v.isoformat()
+    if isinstance(v, bytes):
+        return base64.b64encode(v).decode()
+    if isinstance(v, dict):
+        return {k: _jsonable(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_jsonable(x) for x in v]
+    return str(v)
+
+
+def _first_line(msg: str) -> str:
+    # "400 POST https://bigquery.googleapis.com/...: Unrecognized name: x" -> "Unrecognized name: x"
+    line = msg.strip().splitlines()[0] if msg.strip() else msg
+    return re.sub(r"^\d{3} \w+ https?://\S+: ", "", line)
+
+
+def error_for_llm(msg: str, physical_to_logical: dict[str, str]) -> str:
+    """Make a BigQuery *dry-run* error safe to show the LLM.
+
+    Quoted text is blanked (it can contain parameter values such as a redacted customer ID), and real
+    table names are mapped back to the logical names the LLM knows. Execution errors never use this:
+    they are never sent to the LLM at all.
+    """
+    line = _first_line(msg)
+    line = re.sub(r"'[^']*'", "'…'", line)
+    line = re.sub(r'"[^"]*"', '"…"', line)
+    for physical in sorted(physical_to_logical, key=len, reverse=True):
+        line = re.sub(rf"\b{re.escape(physical)}\b", physical_to_logical[physical], line)
+    return line[:300]
