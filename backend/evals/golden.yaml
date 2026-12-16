@@ -1,0 +1,191 @@
+# Held-out eval set: these questions are NOT among the semantic_layer.yaml examples, so the model can't
+# copy an answer. Written from the catalog only (no data was looked at to write them).
+#
+# Per case:
+#   expect:        sql      the model should answer; its result must match the golden result
+#                  clarify  the question is too vague; the model should ask instead of guessing
+#   accept_clarify: true    asking is also fine for this one (counts as a pass)
+#   sql / alternatives:     golden SQL ({table} = fully qualified table). A match with ANY of them passes:
+#                           use alternatives where a question honestly has more than one right reading.
+#   match:         golden columns that must appear (same values) in the model's result. Default: all of them.
+#                  The model may return extra columns, and may name or order columns however it likes.
+#   ordered:       row order must match too (e.g. "top 5")
+#   keep_limit:    compare with the LIMIT kept (it is part of the question, e.g. "top 5"). Otherwise the
+#                  runner drops the outer LIMIT from both queries so a cut-off list can't cause a false fail.
+#   check:         something the golden SQL assumes about the data that only you (not the AI) can confirm.
+
+cases:
+  - id: rent_2bhk_ready
+    question: Show me 2 BHK flats for rent under 30000 a month that are ready to move in
+    expect: sql
+    match: [property_id]
+    sql: |
+      SELECT property_id, project_name, city, locality, monthly_rent
+      FROM {listings}
+      WHERE listing_type = 'rent' AND status = 'available' AND property_type = 'apartment'
+        AND bhk = 2 AND monthly_rent < 30000 AND possession_status = 'ready_to_move'
+    alternatives:
+      - |  # "under" read as "up to"
+        SELECT property_id FROM {listings}
+        WHERE listing_type = 'rent' AND status = 'available' AND property_type = 'apartment'
+          AND bhk = 2 AND monthly_rent <= 30000 AND possession_status = 'ready_to_move'
+
+  - id: builder_delay
+    question: Which builders have the highest average delay, and how many listings does each have?
+    expect: sql
+    match: [builder_name, avg_delay_months, listings]
+    sql: |
+      SELECT b.builder_name, b.avg_delay_months, COUNT(l.property_id) AS listings
+      FROM {builders} AS b
+      LEFT JOIN {listings} AS l ON l.builder_id = b.builder_id
+      GROUP BY b.builder_name, b.avg_delay_months
+      ORDER BY b.avg_delay_months DESC
+    alternatives:
+      - |  # builders.active_projects is documented as "Listings in this dataset"
+        SELECT builder_name, avg_delay_months, active_projects AS listings
+        FROM {builders}
+        ORDER BY avg_delay_months DESC
+      - |  # inner join: builders with no listings left out
+        SELECT b.builder_name, b.avg_delay_months, COUNT(*) AS listings
+        FROM {builders} AS b JOIN {listings} AS l ON l.builder_id = b.builder_id
+        GROUP BY b.builder_name, b.avg_delay_months
+
+  - id: top_localities_growth
+    question: Top 5 localities by year-on-year price growth with their average price per sq ft
+    expect: sql
+    ordered: true
+    keep_limit: true
+    match: [locality_name, yoy_growth_pct, avg_price_psf]
+    sql: |
+      SELECT city, locality_name, yoy_growth_pct, avg_price_psf
+      FROM {localities}
+      ORDER BY yoy_growth_pct DESC
+      LIMIT 5
+
+  - id: conversations_by_channel_oct
+    question: How many conversations happened on each channel in October 2026?
+    expect: sql
+    sql: |
+      SELECT channel, COUNT(DISTINCT conversation_id) AS conversations
+      FROM {agent_conversation_logs}
+      WHERE DATE(timestamp, 'Asia/Kolkata') BETWEEN '2026-10-01' AND '2026-10-31'
+      GROUP BY channel
+
+  - id: no_show_share_by_mode
+    question: What share of site visits were no-shows, by visit mode?
+    expect: sql
+    sql: |
+      SELECT visit_mode, ROUND(100 * COUNTIF(status = 'no_show') / COUNT(*), 1) AS no_show_pct
+      FROM {site_visits}
+      GROUP BY visit_mode
+    alternatives:
+      - |  # share of visits that were due (scheduled visits haven't happened yet)
+        SELECT visit_mode, ROUND(100 * COUNTIF(status = 'no_show') / COUNT(*), 1) AS no_show_pct
+        FROM {site_visits}
+        WHERE status != 'scheduled'
+        GROUP BY visit_mode
+      - |  # ...and cancelled ones never could be no-shows
+        SELECT visit_mode, ROUND(100 * COUNTIF(status = 'no_show') / COUNT(*), 1) AS no_show_pct
+        FROM {site_visits}
+        WHERE status IN ('completed', 'no_show')
+        GROUP BY visit_mode
+
+  - id: escalation_by_intent
+    question: Which intents most often end with the agent escalating to a human?
+    expect: sql
+    sql: |
+      SELECT intent, COUNT(*) AS escalations
+      FROM {agent_conversation_logs}
+      WHERE turn_outcome = 'escalated_to_human'
+      GROUP BY intent
+    alternatives:
+      - |  # "most often" read as a rate
+        SELECT intent, ROUND(100 * COUNTIF(turn_outcome = 'escalated_to_human') / COUNT(*), 1) AS escalation_pct
+        FROM {agent_conversation_logs}
+        GROUP BY intent
+
+  - id: sentiment_by_language_webchat
+    question: Average sentiment score per language for web chat
+    expect: sql
+    sql: |
+      SELECT language, ROUND(AVG(sentiment_score), 3) AS avg_sentiment
+      FROM {agent_conversation_logs}
+      WHERE channel = 'web_chat'
+      GROUP BY language
+
+  - id: under_construction_gym
+    question: List under-construction apartments with possession before the end of 2027 and a gym
+    expect: sql
+    match: [property_id]
+    sql: |
+      SELECT property_id, project_name, city, possession_date
+      FROM {listings}
+      WHERE property_type = 'apartment' AND possession_status = 'under_construction'
+        AND possession_date <= '2027-12-31' AND LOWER(amenities) LIKE '%gym%'
+        AND status = 'available'
+    alternatives:
+      - |  # without the "available only" default
+        SELECT property_id FROM {listings}
+        WHERE property_type = 'apartment' AND possession_status = 'under_construction'
+          AND possession_date <= '2027-12-31' AND LOWER(amenities) LIKE '%gym%'
+
+  - id: localities_school_1km
+    question: Which localities have a school within 1 km for most of their listings?
+    expect: sql
+    match: [locality]
+    sql: |
+      WITH per_listing AS (
+        SELECT l.property_id, l.locality,
+               COUNTIF(a.amenity_type = 'school' AND a.distance_km <= 1) > 0 AS has_school
+        FROM {listings} AS l
+        LEFT JOIN {nearby_amenities} AS a ON a.property_id = l.property_id
+        GROUP BY l.property_id, l.locality
+      )
+      SELECT locality, COUNT(*) AS listings, COUNTIF(has_school) AS with_school_1km
+      FROM per_listing
+      GROUP BY locality
+      HAVING COUNTIF(has_school) > COUNT(*) / 2
+
+  - id: open_tickets_by_category
+    question: How many support tickets are still open in each category, and their average age in hours?
+    expect: sql
+    match: [category, open_tickets]   # age is "now minus created", so it drifts between the two runs
+    check: '"open" is read as resolved_at IS NULL. If your tickets use a status value for this, add an alternative.'
+    sql: |
+      SELECT category, COUNT(*) AS open_tickets,
+             ROUND(AVG(TIMESTAMP_DIFF(CURRENT_TIMESTAMP(), created_at, HOUR)), 1) AS avg_age_hours
+      FROM {support_tickets}
+      WHERE resolved_at IS NULL
+      GROUP BY category
+
+  - id: primary_vs_resale_psf
+    question: Compare primary vs resale average price per sq ft by city over the last 12 months
+    expect: sql
+    sql: |
+      SELECT city, txn_type, ROUND(AVG(price_per_sqft)) AS avg_price_psf
+      FROM {property_transactions}
+      WHERE txn_date >= DATE_SUB(CURRENT_DATE('Asia/Kolkata'), INTERVAL 12 MONTH)
+      GROUP BY city, txn_type
+    alternatives:
+      - |  # one row per city, primary and resale side by side
+        SELECT city,
+               ROUND(AVG(IF(txn_type = 'primary', price_per_sqft, NULL))) AS primary_psf,
+               ROUND(AVG(IF(txn_type = 'resale', price_per_sqft, NULL))) AS resale_psf
+        FROM {property_transactions}
+        WHERE txn_date >= DATE_SUB(CURRENT_DATE('Asia/Kolkata'), INTERVAL 12 MONTH)
+        GROUP BY city
+
+  - id: pending_docs_customer
+    question: What documents are pending for customer CUS00123?
+    expect: sql
+    accept_clarify: true   # customer_documents.status has no documented values, so asking is reasonable
+    match: [doc_id]
+    check: '"pending" is read as a status containing "pending". Confirm against your status values.'
+    sql: |
+      SELECT doc_id, doc_type, status
+      FROM {customer_documents}
+      WHERE customer_id = 'CUS00123' AND LOWER(status) LIKE '%pending%'
+
+  - id: cheap_flats_metro
+    question: cheap flats near metro
+    expect: clarify   # no city, no budget, no sale/rent: the model should ask

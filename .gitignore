@@ -15,3 +15,5 @@ node_modules/
 frontend/dist/
 # design-tool working files (mocks, screenshots, briefs)
 .impeccable/
+# eval run outputs (verdicts only, but per-run noise)
+backend/evals/results/
