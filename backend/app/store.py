@@ -55,10 +55,14 @@ CREATE TABLE IF NOT EXISTS query_requests (
     total_rows          INTEGER,
     job_id              TEXT,
     duration_ms         INTEGER,
-    error               TEXT              -- generation or execution error, for the human
+    error               TEXT,             -- generation or execution error, for the human
+    cache_key           TEXT,             -- sha256 of the normalised redacted question (SQL reuse)
+    reused_from         TEXT              -- id of the approved request whose SQL was reused (no AI call)
 );
 CREATE INDEX IF NOT EXISTS ix_requests_created ON query_requests (created_at);
 """
+# Columns added after the first release: added to existing databases on start-up.
+MIGRATIONS = {"cache_key": "TEXT", "reused_from": "TEXT"}
 
 
 def now() -> str:
@@ -70,6 +74,11 @@ class Store:
         self.path = str(path)
         with self._conn() as c:
             c.executescript(SCHEMA)
+            have = {r[1] for r in c.execute("PRAGMA table_info(query_requests)")}
+            for col, kind in MIGRATIONS.items():
+                if col not in have:
+                    c.execute(f"ALTER TABLE query_requests ADD COLUMN {col} {kind}")
+            c.execute("CREATE INDEX IF NOT EXISTS ix_requests_cache ON query_requests (cache_key, created_at)")
 
     @contextmanager
     def _conn(self):
@@ -106,6 +115,23 @@ class Store:
             args.append(expect_status)
         with self._conn() as c:
             return c.execute(sql, args).rowcount == 1
+
+    def latest_verdict(self, cache_key: str) -> dict | None:
+        """The most recent request for this question that a human decided on and that finished:
+        executed (approved and ran), failed (approved, then failed to run) or rejected."""
+        with self._conn() as c:
+            row = c.execute(
+                "SELECT * FROM query_requests WHERE cache_key = ? AND status IN ('executed', 'failed', 'rejected') "
+                "ORDER BY COALESCE(reviewed_at, created_at) DESC, rowid DESC LIMIT 1", (cache_key,)).fetchone()
+        return _decode(dict(row)) if row else None
+
+    def backfill_cache_keys(self, key_fn) -> None:
+        """Give requests made before SQL reuse existed their cache key (from the redacted question)."""
+        with self._conn() as c:
+            rows = c.execute("SELECT id, redacted_question FROM query_requests "
+                             "WHERE cache_key IS NULL AND redacted_question IS NOT NULL").fetchall()
+            c.executemany("UPDATE query_requests SET cache_key = ? WHERE id = ?",
+                          [(key_fn(r["redacted_question"]), r["id"]) for r in rows])
 
     def list(self, limit: int = 50) -> list[dict]:
         with self._conn() as c:

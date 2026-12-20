@@ -24,8 +24,10 @@ from google.cloud import bigquery
 from .bq import QueryError, QueryResult, check_connection, dry_run, execute, first_line
 from .catalog import Catalog
 from .config import Settings
-from .critic import Critic
+from .critic import Critic, rule_checks
 from .llm import LLMError, SqlGenerator
+from .redact import redact
+from .reuse import cache_key
 from .sql_guard import GuardError, GuardResult, check_sql
 from .store import Store, now
 
@@ -81,15 +83,22 @@ class QueryService:
         self.generator, self.critic = generator, critic
         self.results = ResultsCache(settings.results_ttl_s)
         self._connection_ok_at = 0.0
+        self.store.backfill_cache_keys(cache_key)
 
     # ------------------------------------------------------------------------------- ask
     def ask(self, question: str, *, parent_id: str | None = None, previous_sql: str | None = None,
-            feedback: str | None = None) -> dict:
+            feedback: str | None = None, fresh: bool = False) -> dict:
+        """fresh: skip SQL reuse and ask the AI even if this question was approved before."""
         question = question.strip()
         if not question:
             raise ServiceError(400, "question is empty")
         rec: dict = {"id": uuid.uuid4().hex, "parent_id": parent_id, "requested_by": self.settings.local_user,
-                     "question": question}
+                     "question": question, "cache_key": cache_key(redact(question).text)}
+        # A rewrite after a rejection must come from the AI; otherwise try approved SQL first.
+        if self.settings.reuse_approved_sql and not fresh and previous_sql is None and feedback is None:
+            reused = self._reuse(rec)
+            if reused is not None:
+                return reused
         try:
             g = self.generator.generate(question, previous_sql=previous_sql, reviewer_feedback=feedback)
         except LLMError as e:
@@ -111,6 +120,34 @@ class QueryService:
                        explanation=a.explanation, tables_used=gr.tables, sensitive_tables=gr.sensitive_tables,
                        guard_notes=gr.notes, estimated_bytes=g.estimated_bytes,
                        warnings=[w.model_dump() for w in warnings])
+        self.store.insert(rec)
+        return self.store.get(rec["id"])
+
+    def _reuse(self, rec: dict) -> dict | None:
+        """Pending review built from the last approved SQL for this question, or None to ask the AI.
+
+        Used only when the most recent human decision on the question was "approved, and it ran".
+        The SQL is re-checked by the guard and a dry run against today's catalog; any problem -> None.
+        """
+        src = self.store.latest_verdict(rec["cache_key"])
+        if src is None or src["status"] != "executed" or not src.get("final_sql"):
+            return None
+        started = time.monotonic()
+        q = redact(rec["question"])
+        try:
+            gr = check_sql(src["final_sql"], self.catalog, allowed_parameters=q.placeholders,
+                           default_limit=self.settings.default_limit, max_rows=self.settings.max_rows)
+            if set(gr.parameters) - set(q.values):
+                return None
+            estimated = dry_run(self.bq, gr.physical_sql, q.values)
+        except Exception:  # noqa: BLE001 - schema changed, table gone, ...: just ask the AI
+            return None
+        rec.update(status="pending_review", reused_from=src["id"], redacted_question=q.text, parameters=q.values,
+                   model="reused", attempts=0, latency_ms=int((time.monotonic() - started) * 1000),
+                   llm_sql=gr.sql, review_hash=sql_hash(gr.sql), explanation=src.get("explanation"),
+                   assumptions=src.get("assumptions") or [], tables_used=gr.tables,
+                   sensitive_tables=gr.sensitive_tables, guard_notes=gr.notes, estimated_bytes=estimated,
+                   warnings=[w.model_dump() for w in rule_checks(gr.sql)])
         self.store.insert(rec)
         return self.store.get(rec["id"])
 

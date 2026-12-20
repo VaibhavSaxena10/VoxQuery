@@ -21,6 +21,7 @@ export interface Warning {
 export interface Req {
   id: string;
   parent_id: string | null;
+  reused_from: string | null; // approved request whose SQL was reused (no AI call)
   created_at: string;
   updated_at: string;
   requested_by: string;
@@ -164,7 +165,7 @@ export const api = {
   schema: () => request<Schema>("/api/schema"),
   limits: () => request<Limits>("/api/limits"),
   list: () => request<Req[]>("/api/queries?limit=500"),
-  ask: (question: string) => request<Req>("/api/queries", { question }),
+  ask: (question: string, fresh = false) => request<Req>("/api/queries", { question, fresh }),
   check: (id: string, sql: string) => request<CheckResult>(`/api/queries/${id}/check`, { sql }),
   approve: (id: string, body: { sql: string; review_hash: string; confirm_explanation: boolean; reason?: string }) =>
     request<{ request: Req; results: Results | null }>(`/api/queries/${id}/approve`, body),

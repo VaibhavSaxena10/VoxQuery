@@ -11,6 +11,8 @@ Ask questions about a real estate dataset in BigQuery in plain English. An LLM w
 - [x] Step 6: web API, SQLite audit log (SQL only, never results), single-use approval tied to the reviewed SQL, rule + AI critic warnings, local-only request protection
 - [x] Step 7: review screen (React + Vite in `frontend/`): ask, review (editable SQL, explanation, assumptions, warnings, cost against the cap, disclosure of what the AI saw), approve with confirmation and a reason for customer data, reject and rewrite, clarify, results with CSV, history, and "What the AI sees". Desktop and phone. Design system in `DESIGN.md`.
 - [x] Step 8: evals: 13 held-out questions with golden SQL (`backend/evals/golden.yaml`), an execution-accuracy runner that compares results in memory and prints verdicts only, and an end-to-end privacy test that plants marker values in results, errors and PII and checks none reach the AI
+- [x] Voice input: mic button with English (India) / Hindi, using the browser's speech recognition (Chrome, Edge, Safari). The transcript goes into the question box for you to check; nothing is sent until you press Ask. Spoken IDs like "CUS 00123" are redacted too.
+- [x] Reuse of approved SQL: a repeated question (matched after redaction, ignoring case, spacing and punctuation) gets the SQL you last approved for it, with no AI call. It still needs approval, is re-checked by the guard and a dry run, and runs on today's data. Results are never cached. A rejection stops the reuse; "Ask the AI instead" always gets fresh SQL. Off switch: `REUSE_APPROVED_SQL=false`.
 
 ## Setup
 ```bash
@@ -56,6 +58,6 @@ Only `backend/catalog/schema_snapshot.json` (column names, types, descriptions) 
 
 ## Which LLM, and why
 `OPENROUTER_DATA_COLLECTION=deny` routes only to providers that don't store or train on prompts. On the free tier that rules out
-Nemotron and (in practice) Gemma, so the defaults are `meta/muse-ember-1.1:free` with `recursive/flint-v1.1:free` as fallback.
+Intellect-4, Nemotron and (in practice, rate-limited) Gemma. As of 20 Dec 2026 the defaults are `z-ai/glm-5.3:free` (4–8 s per question, handles Hindi and Hinglish) with `recursive/flint-v1.1:free` as a slow fallback. Free models come and go: if asking gets slow, check the request's model in History, and re-test with `python -m scripts.ask "..." --model <id> --dry-run`.
 Even so, IDs, emails and phone numbers in a question are replaced with `@placeholders` before sending (`app/redact.py`);
 their values stay on the server and are bound as BigQuery query parameters.

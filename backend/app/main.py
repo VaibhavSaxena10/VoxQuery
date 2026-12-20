@@ -71,6 +71,7 @@ class Services:
 # ----------------------------------------------------------------------------- bodies
 class AskBody(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
+    fresh: bool = False  # skip reuse of approved SQL; always ask the AI
 
 
 class CheckBody(BaseModel):
@@ -162,7 +163,7 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     # --- workflow
     @app.post("/api/queries")
     def ask(body: AskBody) -> dict:
-        return public(services.queries.ask(body.question))
+        return public(services.queries.ask(body.question, fresh=body.fresh))
 
     @app.get("/api/queries")
     def history(limit: int = 50) -> list[dict]:

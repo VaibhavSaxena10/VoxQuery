@@ -28,3 +28,21 @@ def test_identifiers_are_replaced(text, expected_text, expected_values):
 def test_ordinary_numbers_are_kept(text):
     r = redact(text)
     assert r.text == text and not r.values
+
+
+# Voice input: speech-to-text tends to write "CUS 00123" with a space.
+def test_spoken_ids_with_a_space_are_replaced_and_rejoined():
+    r = redact("documents pending for customer CUS 00123")
+    assert r.text == "documents pending for customer @id_1"
+    assert r.values == {"id_1": "CUS00123"}  # bound as the real ID, without the space
+
+
+@pytest.mark.parametrize("text", [
+    "flats under 30000 a month",
+    "budget INR 5000000 in Pune",
+    "BHK 3 or more, at least SQFT 1200",
+    "Show 2 BHK flats in Pune AND 1500 sqft",
+])
+def test_spoken_id_rule_keeps_ordinary_numbers(text):
+    r = redact(text)
+    assert r.text == text and not r.values

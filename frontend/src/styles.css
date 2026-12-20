@@ -85,7 +85,8 @@ button { cursor: pointer; }
 /* ---------- work area */
 .work { overflow-y: auto; min-height: 0; padding: 20px 24px 40px; }
 .work > * + * { margin-top: 16px; }
-.ask { display: flex; gap: 8px; }
+.ask { display: flex; gap: 8px; align-items: flex-start; }
+.ask > .btn, .voice .btn { min-height: 42px; }
 .ask textarea, .ask input {
   flex: 1; min-width: 0; resize: none; padding: 10px 12px;
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
@@ -93,6 +94,19 @@ button { cursor: pointer; }
 }
 .ask textarea:focus, .ask input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .ask-inline { margin-top: 12px; }
+
+/* voice input */
+.voice { display: flex; gap: 4px; }
+.voice-lang { min-width: 42px; padding: 0 8px; font-size: 13px; }
+.voice-mic { width: 42px; padding: 0; }
+.voice-mic.is-on { background: var(--stop-soft); border-color: var(--stop); color: var(--stop); }
+.voice-status {
+  display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.voice-dot { width: 10px; height: 10px; margin-top: 6px; flex: none; border-radius: 50%; background: var(--stop); }
+.voice-interim { font-style: italic; }
+.voice-note { display: block; font-size: 12.5px; margin-top: 2px; }
 
 /* ---------- buttons */
 .btn {
@@ -270,4 +284,11 @@ textarea.sql:focus { outline: none; border-color: var(--accent); }
   .work { overflow: visible; padding: 14px; }
   .decide { grid-template-columns: 1fr; }
   .decide-actions .btn { flex: 1; }
+  .ask { flex-wrap: wrap; }
+  .ask textarea { flex-basis: 100%; }
+  .ask > .btn[type=submit] { flex: 1; }
 }
+
+.writing-bg { padding: 8px 14px; font-size: 13px; }
+.writing-bg .spin { vertical-align: -2px; }
+.notice-reused { background: var(--accent-soft); border-color: #bfdbfe; }

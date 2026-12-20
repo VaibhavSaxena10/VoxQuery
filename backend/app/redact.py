@@ -18,6 +18,9 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("phone", re.compile(r"(?<![\w@])(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\w)")),
     # Record IDs and registration numbers: letters followed by 3+ digits (CUS00123, P52100012345, LST-0042).
     ("id", re.compile(r"(?<![\w@])[A-Za-z]{1,6}[-_]?\d{3,}[A-Za-z0-9_-]*\b")),
+    # The same IDs as speech-to-text often writes them: "CUS 00123". Capital-letter prefix only, so
+    # "under 30000" stays; currency and unit words are excluded so budgets and areas stay visible.
+    ("id", re.compile(r"(?<![\w@])(?!(?:INR|RS|BHK|SQFT|KM|AND|OR|IN|TO)\b)[A-Z]{2,6} \d{3,}\b")),
 ]
 
 
@@ -51,7 +54,8 @@ def redact(text: str, base: dict[str, str] | None = None) -> RedactedText:
                 counters[kind] = counters.get(kind, 0) + 1
                 name = f"{kind}_{counters[kind]}"
                 seen[original] = name
-                values[name] = re.sub(r"[\s-]", "", original) if kind == "phone" else original
+                values[name] = (re.sub(r"[\s-]", "", original) if kind == "phone"
+                                else re.sub(r"\s", "", original))  # "CUS 00123" -> CUS00123
             return "@" + seen[original]
 
         text = pattern.sub(replace, text)

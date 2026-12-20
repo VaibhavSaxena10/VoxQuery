@@ -17,3 +17,5 @@ frontend/dist/
 .impeccable/
 # eval run outputs (verdicts only, but per-run noise)
 backend/evals/results/
+# TypeScript build cache
+*.tsbuildinfo

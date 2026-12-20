@@ -28,12 +28,15 @@ class Settings(BaseSettings):
     openrouter_api_key: str = ""
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     # Tried in order; later ones are used only if earlier ones are rate-limited or down.
-    openrouter_models: str = "meta/muse-ember-1.1:free,recursive/flint-v1.1:free"
+    openrouter_models: str = "z-ai/glm-5.3:free,recursive/flint-v1.1:free"
     # "deny" = only providers that don't store/train on prompts. "allow" may be needed for some free models.
     openrouter_data_collection: str = "deny"
     llm_timeout_s: float = 120
     llm_max_tokens: int = 4000
     llm_max_repairs: int = 2
+
+    # Reuse SQL a human approved (and that ran) when the same question is asked again: no AI call
+    reuse_approved_sql: bool = True
 
     # AI critic: advisory warnings on generated SQL (rule checks always run)
     critic_enabled: bool = True

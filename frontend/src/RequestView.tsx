@@ -15,6 +15,7 @@ interface Props {
   onUpdate: (r: Req) => void;
   onOpen: (id: string) => void;
   onAskAgain: (question: string) => void;
+  onAskFresh: (question: string) => void;
   onResults: (id: string, r: Results) => void;
 }
 
@@ -22,6 +23,7 @@ export function RequestView(p: Props) {
   const { req } = p;
   const parent = req.parent_id ? p.requests.find((r) => r.id === req.parent_id) : undefined;
   const child = p.requests.find((r) => r.parent_id === req.id);
+  const source = req.reused_from ? p.requests.find((r) => r.id === req.reused_from) : undefined;
 
   return (
     <article className="request" aria-labelledby="req-title">
@@ -39,6 +41,13 @@ export function RequestView(p: Props) {
               <button className="link" onClick={() => p.onOpen(parent.id)}>{vq(p.numbers[parent.id])}</button>
             </span>
           )}
+          {req.reused_from && (
+            <span>
+              Reuses SQL from{" "}
+              {source ? <button className="link" onClick={() => p.onOpen(source.id)}>{vq(p.numbers[source.id])}</button>
+                : "an earlier request"}
+            </span>
+          )}
           {child && (
             <span>
               Replaced by{" "}
@@ -48,6 +57,19 @@ export function RequestView(p: Props) {
         </p>
       </header>
 
+      {req.status === "pending_review" && req.reused_from && (
+        <div className="notice notice-reused">
+          <p>
+            <strong>Reused, no AI call.</strong> This question was asked before, and you approved this SQL
+            {source ? <> in <button className="link" onClick={() => p.onOpen(source.id)}>{vq(p.numbers[source.id])}</button></> : null}
+            {source?.reviewed_at ? ` on ${clock(source.reviewed_at)}` : ""}. It still needs your approval, and runs on
+            today's data. Only the SQL is reused, never results.
+          </p>
+          <button className="btn btn-secondary" onClick={() => p.onAskFresh(req.question)}>
+            <RotateCcw size={16} aria-hidden />Ask the AI instead
+          </button>
+        </div>
+      )}
       {req.status === "pending_review" && <Review {...p} />}
       {req.status === "needs_clarification" && <Clarify {...p} />}
       {req.status === "generation_failed" && (
@@ -230,7 +252,8 @@ function Review({ req, limits, colors, onUpdate, onOpen, onResults }: Props) {
           <div><dt>Tables</dt><dd className="num">{tables.length}</dd></div>
           <div><dt>Scan</dt><dd className="num">{bytes(scan)}</dd></div>
           <div><dt>Guard</dt><dd>passed{(checkedCurrent ? check.notes : req.guard_notes).length > 0 && ` · ${(checkedCurrent ? check.notes : req.guard_notes).join(" · ")}`}</dd></div>
-          <div><dt>Model</dt><dd>{req.model?.split("/").pop()?.replace(":free", "")} · {seconds(req.latency_ms)}</dd></div>
+          <div><dt>Model</dt><dd>{req.model === "reused" ? "none (reused approved SQL)"
+            : `${req.model?.split("/").pop()?.replace(":free", "")} · ${seconds(req.latency_ms)}`}</dd></div>
         </dl>
       </section>
 
