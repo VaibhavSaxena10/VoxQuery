@@ -132,19 +132,34 @@ cases:
   - id: localities_school_1km
     question: Which localities have a school within 1 km for most of their listings?
     expect: sql
-    match: [locality]
+    match: [city, locality]
+    # 21 Dec 2026: fixed: grouped by locality name alone, which merged same-named localities in different cities.
     sql: |
       WITH per_listing AS (
-        SELECT l.property_id, l.locality,
+        SELECT l.property_id, l.city, l.locality,
                COUNTIF(a.amenity_type = 'school' AND a.distance_km <= 1) > 0 AS has_school
         FROM {listings} AS l
         LEFT JOIN {nearby_amenities} AS a ON a.property_id = l.property_id
-        GROUP BY l.property_id, l.locality
+        GROUP BY l.property_id, l.city, l.locality
       )
-      SELECT locality, COUNT(*) AS listings, COUNTIF(has_school) AS with_school_1km
+      SELECT city, locality, COUNT(*) AS listings, COUNTIF(has_school) AS with_school_1km
       FROM per_listing
-      GROUP BY locality
+      GROUP BY city, locality
       HAVING COUNTIF(has_school) > COUNT(*) / 2
+    alternatives:
+      - |  # available listings only: the prompt's own default for listings
+        WITH per_listing AS (
+          SELECT l.property_id, l.city, l.locality,
+                 COUNTIF(a.amenity_type = 'school' AND a.distance_km <= 1) > 0 AS has_school
+          FROM {listings} AS l
+          LEFT JOIN {nearby_amenities} AS a ON a.property_id = l.property_id
+          WHERE l.status = 'available'
+          GROUP BY l.property_id, l.city, l.locality
+        )
+        SELECT city, locality, COUNT(*) AS listings
+        FROM per_listing
+        GROUP BY city, locality
+        HAVING COUNTIF(has_school) > COUNT(*) / 2
 
   - id: open_tickets_by_category
     question: How many support tickets are still open in each category, and their average age in hours?
@@ -167,6 +182,12 @@ cases:
       WHERE txn_date >= DATE_SUB(CURRENT_DATE('Asia/Kolkata'), INTERVAL 12 MONTH)
       GROUP BY city, txn_type
     alternatives:
+      - |  # the last 12 complete calendar months
+        SELECT city, txn_type, ROUND(AVG(price_per_sqft)) AS avg_price_psf
+        FROM {property_transactions}
+        WHERE txn_date >= DATE_TRUNC(DATE_SUB(CURRENT_DATE('Asia/Kolkata'), INTERVAL 12 MONTH), MONTH)
+          AND txn_date < DATE_TRUNC(CURRENT_DATE('Asia/Kolkata'), MONTH)
+        GROUP BY city, txn_type
       - |  # one row per city, primary and resale side by side
         SELECT city,
                ROUND(AVG(IF(txn_type = 'primary', price_per_sqft, NULL))) AS primary_psf,
@@ -180,7 +201,7 @@ cases:
     expect: sql
     accept_clarify: true   # customer_documents.status has no documented values, so asking is reasonable
     match: [doc_id]
-    check: '"pending" is read as a status containing "pending". Confirm against your status values.'
+    check: '"pending" is read as a status containing "pending". Confirm against your status values. Both results were empty in the 21 Dec run, so this case proves little: change CUS00123 to a customer that has documents.'
     sql: |
       SELECT doc_id, doc_type, status
       FROM {customer_documents}
