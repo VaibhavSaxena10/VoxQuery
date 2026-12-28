@@ -123,6 +123,10 @@ export interface Schema {
   examples: { question: string; sql: string }[];
 }
 
+export type TryResult =
+  | { kind: "sql"; ok: boolean; problems: string[]; notes: string[] }
+  | { kind: "question"; redacted: string; hidden: number };
+
 export class ApiError extends Error {
   constructor(public status: number, message: string, public problems: string[] = []) {
     super(message);
@@ -164,6 +168,7 @@ export const api = {
   health: () => request<Health>("/api/health"),
   schema: () => request<Schema>("/api/schema"),
   limits: () => request<Limits>("/api/limits"),
+  tryIt: (text: string) => request<TryResult>("/api/try", { text }),
   list: () => request<Req[]>("/api/queries?limit=500"),
   ask: (question: string, fresh = false) => request<Req>("/api/queries", { question, fresh }),
   check: (id: string, sql: string) => request<CheckResult>(`/api/queries/${id}/check`, { sql }),

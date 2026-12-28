@@ -8,7 +8,7 @@ import google.auth
 from google.auth.exceptions import DefaultCredentialsError
 from google.cloud import bigquery
 
-from .config import Settings
+from .config import REPO_ROOT, Settings
 
 SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
 READ_PERMISSIONS = ["bigquery.tables.getData"]
@@ -26,7 +26,13 @@ IMPERSONATE_HINT = (
 
 
 def get_client(settings: Settings) -> bigquery.Client:
-    credentials, _ = google.auth.default(scopes=SCOPES)
+    if settings.google_application_credentials:
+        cred_path = settings.google_application_credentials
+        if not cred_path.is_absolute():
+            cred_path = REPO_ROOT / cred_path
+        credentials, _ = google.auth.load_credentials_from_file(str(cred_path), scopes=SCOPES)
+    else:
+        credentials, _ = google.auth.default(scopes=SCOPES)
     return bigquery.Client(
         project=settings.gcp_project, credentials=credentials, location=settings.bq_location
     )

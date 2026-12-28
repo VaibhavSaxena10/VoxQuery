@@ -3,6 +3,7 @@
     GET  /api/health                     read-only connection report
     GET  /api/schema, /api/schema/prompt what the AI is allowed to know
     GET  /api/limits                     row / cost / retention limits the review screen shows
+    POST /api/try                        what the guard / redactor does with some text (nothing sent, run or stored)
     POST /api/queries                    ask a question -> SQL for review (nothing runs)
     GET  /api/queries                    history (audit log)
     GET  /api/queries/{id}               one request
@@ -36,7 +37,9 @@ from .catalog import Catalog, load_catalog
 from .config import Settings, get_settings
 from .critic import Critic
 from .llm import SqlGenerator
+from .redact import redact
 from .service import QueryService, ServiceError
+from .sql_guard import GuardError, check_sql
 from .store import Store
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -44,6 +47,9 @@ LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]", "testserver"}
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 # Never returned by the API: real values behind @placeholders stay on the server.
 PRIVATE_FIELDS = {"parameters"}
+# /api/try treats text starting with one of these as SQL, anything else as a question.
+SQL_STARTS = {"SELECT", "WITH", "INSERT", "UPDATE", "DELETE", "MERGE", "DROP", "CREATE", "ALTER", "TRUNCATE",
+              "GRANT", "REVOKE", "CALL", "EXPORT", "LOAD", "DECLARE", "BEGIN", "EXECUTE"}
 
 
 # ------------------------------------------------------------------------------ wiring
@@ -72,6 +78,10 @@ class Services:
 class AskBody(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     fresh: bool = False  # skip reuse of approved SQL; always ask the AI
+
+
+class TryBody(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
 
 
 class CheckBody(BaseModel):
@@ -159,6 +169,19 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     def limits() -> dict:
         return {"max_bytes_billed": settings.max_bytes_billed, "max_rows": settings.max_rows,
                 "default_limit": settings.default_limit, "results_ttl_s": settings.results_ttl_s}
+
+    @app.post("/api/try")
+    def try_it(body: TryBody) -> dict:
+        """The real guard and redactor on any text. No AI call, no BigQuery, nothing stored."""
+        text = body.text.strip()
+        if text.split(None, 1)[0:1] and text.split(None, 1)[0].rstrip(";").upper() in SQL_STARTS:
+            try:
+                r = check_sql(text, catalog, default_limit=settings.default_limit, max_rows=settings.max_rows)
+            except GuardError as e:
+                return {"kind": "sql", "ok": False, "problems": e.problems, "notes": []}
+            return {"kind": "sql", "ok": True, "problems": [], "notes": r.notes}
+        red = redact(text)
+        return {"kind": "question", "redacted": red.text, "hidden": len(red.values)}
 
     # --- workflow
     @app.post("/api/queries")
