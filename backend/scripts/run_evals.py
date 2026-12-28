@@ -2,6 +2,7 @@
 
     python -m scripts.run_evals --check-golden        # golden SQL passes the guard + a dry run (reads no data)
     python -m scripts.run_evals                       # accuracy of OPENROUTER_MODELS on evals/golden.yaml
+    python -m scripts.run_evals --models orchestrator # the small/large routing, as the app uses it
     python -m scripts.run_evals --models a:free,b:free --cases rent_2bhk_ready,builder_delay
 
 For each case the model's SQL and the golden SQL both run (read-only, under the bytes cap) and their
@@ -27,6 +28,7 @@ from app.llm import LLMError, SqlGenerator
 sys.stdout.reconfigure(line_buffering=True)
 RESULTS_DIR = Path(__file__).resolve().parents[1] / "evals" / "results"
 ROW_CAP = 10_000
+ORCHESTRATOR = "orchestrator"  # as a model name: let the app choose, as it does for real questions
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--models", help="comma-separated; default: OPENROUTER_MODELS")
@@ -106,15 +108,17 @@ class Outcome:
     sql: str = ""       # the model's SQL (logical, @placeholders only: no values)
     latency_ms: int = 0
     attempts: int = 0
+    model: str = ""     # who wrote the final SQL (differs from the column name for "orchestrator")
+    route: dict | None = None
 
 
 def evaluate(gen: SqlGenerator, model: str, c: Case) -> Outcome:
     try:
-        g = gen.generate(c.question, model=model)
+        g = gen.generate(c.question, model=None if model == ORCHESTRATOR else model)
     except LLMError as e:
         kind = "invalid" if "no valid answer" in str(e) else "unavailable"
         return Outcome(c.id, kind, str(e)[:200])
-    base = dict(latency_ms=g.latency_ms, attempts=g.attempts)
+    base = dict(latency_ms=g.latency_ms, attempts=g.attempts, model=g.model, route=g.route.to_dict() if g.route else None)
 
     if g.answer.status == "clarify":
         if c.expect == "clarify" or c.accept_clarify:

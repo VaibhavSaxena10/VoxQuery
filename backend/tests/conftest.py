@@ -4,3 +4,4 @@ import os
 os.environ["GCP_PROJECT"] = "test-project"
 os.environ["BQ_DATASET"] = "VoxQuery"
 os.environ["EXPECTED_SERVICE_ACCOUNT"] = ""
+os.environ["OPENROUTER_SMALL_MODELS"] = ""  # orchestrator off unless a test turns it on

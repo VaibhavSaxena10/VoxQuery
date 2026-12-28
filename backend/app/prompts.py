@@ -6,6 +6,7 @@ be passed, which is how "the LLM never sees data" is enforced in code.
 """
 from __future__ import annotations
 
+from .amounts import prompt_note
 from .catalog import Catalog
 from .redact import RedactedText
 
@@ -45,6 +46,8 @@ def build_messages(
     reviewer_feedback: str | None = None,
 ) -> list[dict[str, str]]:
     user = f"Question: {question.text}"
+    if note := prompt_note(question.text):
+        user += f"\n\n{note}"
     if previous_sql:
         user += f"\n\nYour previous SQL:\n{previous_sql}"
     if reviewer_feedback:

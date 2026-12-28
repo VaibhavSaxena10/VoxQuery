@@ -18,6 +18,18 @@ export interface Warning {
   message: string;
 }
 
+/** One AI call or check. Metadata only: never prompts, values or results. */
+export interface TraceEvent {
+  job: "route" | "write" | "guard" | "dry_run" | "review" | "recheck";
+  ms: number;
+  ok: boolean;
+  note?: string;
+  model?: string;
+  tokens_in?: number;
+  tokens_out?: number;
+  cost?: number; // US dollars, as reported by OpenRouter
+}
+
 export interface Req {
   id: string;
   parent_id: string | null;
@@ -29,6 +41,8 @@ export interface Req {
   redacted_question: string | null;
   status: Status;
   model: string | null;
+  route?: { size: "small" | "large"; reason: string; escalated: string | null } | null; // the orchestrator's choice
+  trace?: TraceEvent[] | null; // null for requests made before it was recorded
   attempts: number | null;
   latency_ms: number | null;
   llm_sql: string | null;

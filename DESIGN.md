@@ -37,6 +37,7 @@ Tokens and styles live in `frontend/src/styles.css`.
 - Under 1200px the decision follows the content. Under 900px the city moves above the question. Under 640px history and column tables stack.
 
 ## Behaviour
+- Each finished step in a request opens a panel with what happened in it: time, model, tokens, cost, checks and decisions. Only recorded facts are shown, and older requests say when something wasn't recorded.
 - The city is decoration. Its lit towers are a pattern that changes as you type or point at an example, never a query result.
 - Approve stays locked until the box is ticked and, for customer data, a reason is given. The panel says what is missing.
 - Edited SQL lines are marked, before and after the run.

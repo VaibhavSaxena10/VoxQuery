@@ -210,3 +210,18 @@ cases:
   - id: cheap_flats_metro
     question: cheap flats near metro
     expect: clarify   # no city, no budget, no sale/rent: the model should ask
+
+  - id: hindi_dedh_crore
+    question: पुणे में डेढ़ करोड़ से कम के बिकाऊ 3 BHK फ्लैट दिखाओ
+    expect: sql
+    match: [property_id]
+    sql: |
+      SELECT property_id, project_name, locality, price
+      FROM {listings}
+      WHERE listing_type = 'sale' AND status = 'available' AND property_type = 'apartment'
+        AND bhk = 3 AND LOWER(city) = 'pune' AND price < 15000000
+    alternatives:
+      - |  # "under" read as "up to"
+        SELECT property_id FROM {listings}
+        WHERE listing_type = 'sale' AND status = 'available' AND property_type = 'apartment'
+          AND bhk = 3 AND LOWER(city) = 'pune' AND price <= 15000000

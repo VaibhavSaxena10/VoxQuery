@@ -57,7 +57,23 @@ Endpoints (state-changing ones need the header `X-VoxQuery: 1`):
 Only `backend/catalog/schema_snapshot.json` (column names, types, descriptions) combined with `backend/catalog/semantic_layer.yaml` (descriptions, allowed values, join keys, rules, examples). Columns marked `hidden` are left out of the prompt entirely. Check `/api/schema/prompt` after any change.
 
 ## Which LLM, and why
-`OPENROUTER_DATA_COLLECTION=deny` routes only to providers that don't store or train on prompts. On the free tier that rules out
-Intellect-4, Nemotron and (in practice, rate-limited) Gemma. As of 20 Dec 2026 the defaults are `z-ai/glm-5.3:free` (4–8 s per question, handles Hindi and Hinglish) with `recursive/flint-v1.1:free` as a slow fallback. Free models come and go: if asking gets slow, check the request's model in History, and re-test with `python -m scripts.ask "..." --model <id> --dry-run`.
+`OPENROUTER_DATA_COLLECTION=deny` routes only to providers that don't store or train on prompts. Free models that passed this were
+overloaded (HTTP 429) or took about a minute, so the defaults are low cost paid models, chosen by running `evals/golden.yaml` on 28 Dec 2026:
+
+| Job | Model | Measured |
+|---|---|---|
+| Sorting, simple questions | `deepseek/deepseek-v4.1-flash-1214` | 7 of 7 answered were right, 1.7 s average (7 more were refused for lack of credit) |
+| Hard questions, critic | `anthropic/claude-haiku-5.5` | 13 of 14, 4.6 s average |
+| Backups | `z-ai/glm-5.3`, then `recursive/flint-v1.1:free` | 4 of 4 answered; 8 of 8 but slow |
+
+**Timeline** (`app/trace.py`): every AI call and check is saved with its model, time, tokens, cost and outcome. Prompts, values and results are not. Click a step on a request to see it.
+
+**Amounts** (`app/amounts.py`): "डेढ़ करोड़", "saadhe teen lakh" or "1.5 crore" are turned into digits by code, given to the model, and checked against the SQL. A mismatch is a high warning.
+**Speed**: `OPENROUTER_PROVIDER_SORT=throughput` (default) asks OpenRouter for the fastest provider of each model.
+
+**Orchestrator** (`app/router.py`): a small model sorts each redacted question. Simple ones go to `OPENROUTER_SMALL_MODELS` first, the rest to `OPENROUTER_MODELS`.
+SQL from a small model moves up to the large one if the guard or dry run rejects it, or the critic gives a high warning. If the orchestrator fails, the large model is used.
+Set `OPENROUTER_SMALL_MODELS=` (empty) to turn it off, `ROUTER_MODELS` to sort with a different model, and measure it with `python -m scripts.run_evals --models orchestrator`.
+Free models come and go: if asking gets slow, check the request's model in History, and re-test with `python -m scripts.ask "..." --model <id> --dry-run`.
 Even so, IDs, emails and phone numbers in a question are replaced with `@placeholders` before sending (`app/redact.py`);
 their values stay on the server and are bound as BigQuery query parameters.

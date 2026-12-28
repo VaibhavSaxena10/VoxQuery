@@ -43,7 +43,7 @@ export function RequestView(p: Props) {
         </p>
         <h1 id="req-title">{req.question}</h1>
       </header>
-      <Path steps={stepsFor(req)} />
+      <Path steps={stepsFor(req)} req={req} />
 
       {req.status === "pending_review" && req.reused_from && (
         <div className="notice notice-row">
@@ -184,6 +184,12 @@ function Review({ req, limits, onUpdate, onOpen, onResults }: Props) {
             </div>
             <div><dt>Reads</dt><dd><TableList tables={tables} sensitive={sensitive} /></dd></div>
             <div><dt>SQL guard</dt><dd>{["Passed", ...notes].join(". ")}</dd></div>
+            {req.route && (
+              <div><dt>Orchestrator</dt><dd>
+                Chose the {req.route.size} model{req.route.reason && `: ${req.route.reason}`}.
+                {req.route.escalated && ` ${req.route.escalated}, so the large model rewrote it.`}
+              </dd></div>
+            )}
             {!req.reused_from && <div><dt>Model</dt><dd>{modelName(req.model)}, {seconds(req.latency_ms)}</dd></div>}
           </dl>
         </section>

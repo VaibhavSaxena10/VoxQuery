@@ -1,9 +1,12 @@
 """Shared OpenRouter call used by the SQL writer and the critic: JSON reply, model fallback, privacy routing."""
 from __future__ import annotations
 
+import time
+
 import openai
 
 from .config import Settings
+from .trace import record
 
 # Errors worth trying the next model for: rate limit, provider down, no endpoint matching our data policy.
 FALLBACK_STATUS = {402, 404, 408, 429, 500, 502, 503, 504}
@@ -37,9 +40,12 @@ def complete_json(
     errors: list[str],
     *,
     max_tokens: int | None = None,
+    timeout: float | None = None,
+    job: str = "write",
 ) -> tuple[str | None, str]:
     """Ask each model in turn until one answers. Returns (reply text, model used)."""
     for model in models:
+        started = time.monotonic()
         try:
             resp = client.chat.completions.create(
                 model=model,
@@ -47,18 +53,27 @@ def complete_json(
                 temperature=0,
                 max_tokens=max_tokens or settings.llm_max_tokens,
                 response_format={"type": "json_object"},
+                **({"timeout": timeout} if timeout else {}),
                 extra_body={
                     # Only route to providers that do not store or train on prompts (if set to "deny").
-                    "provider": {"data_collection": settings.openrouter_data_collection},
+                    "provider": {"data_collection": settings.openrouter_data_collection,
+                                 **({"sort": settings.openrouter_provider_sort} if settings.openrouter_provider_sort else {})},
                     "reasoning": {"effort": "low"},
+                    "usage": {"include": True},  # tokens and cost, for the request's timeline
                 },
             )
+            usage = getattr(resp, "usage", None)
+            record(job, started, model=model, tokens_in=getattr(usage, "prompt_tokens", None),
+                   tokens_out=getattr(usage, "completion_tokens", None), cost=getattr(usage, "cost", None))
             return resp.choices[0].message.content, model
         except openai.APIStatusError as e:
+            record(job, started, model=model, ok=False, note=f"HTTP {e.status_code} {_short(e)}")
             errors.append(f"{model}: HTTP {e.status_code} {_short(e)}")
             if e.status_code not in FALLBACK_STATUS:
                 raise LLMError("; ".join(errors)) from e
         except (openai.APIConnectionError, openai.APITimeoutError) as e:
+            record(job, started, model=model, ok=False,
+                   note="Took too long" if isinstance(e, openai.APITimeoutError) else "Could not connect")
             errors.append(f"{model}: {type(e).__name__}")
     raise LLMError("all models failed: " + "; ".join(errors))
 

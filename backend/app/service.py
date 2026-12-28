@@ -24,12 +24,13 @@ from google.cloud import bigquery
 from .bq import QueryError, QueryResult, check_connection, dry_run, execute, first_line
 from .catalog import Catalog
 from .config import Settings
-from .critic import Critic, rule_checks
-from .llm import LLMError, SqlGenerator
+from .critic import Critic, Warning_, rule_checks
+from .llm import Generation, LLMError, SqlGenerator
 from .redact import redact
 from .reuse import cache_key
 from .sql_guard import GuardError, GuardResult, check_sql
 from .store import Store, now
+from .trace import collect, record
 
 CONNECTION_CHECK_TTL_S = 600
 
@@ -89,39 +90,75 @@ class QueryService:
     def ask(self, question: str, *, parent_id: str | None = None, previous_sql: str | None = None,
             feedback: str | None = None, fresh: bool = False) -> dict:
         """fresh: skip SQL reuse and ask the AI even if this question was approved before."""
+        with collect() as events:
+            return self._ask(question, events, parent_id=parent_id, previous_sql=previous_sql,
+                             feedback=feedback, fresh=fresh)
+
+    def _ask(self, question: str, events: list[dict], *, parent_id: str | None, previous_sql: str | None,
+             feedback: str | None, fresh: bool) -> dict:
         question = question.strip()
         if not question:
             raise ServiceError(400, "question is empty")
         rec: dict = {"id": uuid.uuid4().hex, "parent_id": parent_id, "requested_by": self.settings.local_user,
-                     "question": question, "cache_key": cache_key(redact(question).text)}
+                     "question": question, "trace": events, "cache_key": cache_key(redact(question).text)}
         # A rewrite after a rejection must come from the AI; otherwise try approved SQL first.
         if self.settings.reuse_approved_sql and not fresh and previous_sql is None and feedback is None:
             reused = self._reuse(rec)
             if reused is not None:
                 return reused
+            events.clear()  # an abandoned reuse isn't part of this request's story
         try:
             g = self.generator.generate(question, previous_sql=previous_sql, reviewer_feedback=feedback)
         except LLMError as e:
-            rec.update(status="generation_failed", error=str(e)[:1000])
+            rec.update(status="generation_failed", error=str(e)[:1000], redacted_question=redact(question).text)
             self.store.insert(rec)
             return self.store.get(rec["id"])
+
+        warnings = self._review(g)
+        if g.route and self.generator.is_small(g.model) and any(w.severity == "high" for w in warnings):
+            g, warnings = self._escalate(question, g, warnings)
 
         a = g.answer
         rec.update(redacted_question=g.redacted_question, parameters=g.parameters, model=g.model,
                    attempts=g.attempts, latency_ms=g.latency_ms, llm_errors=g.errors,
                    assumptions=a.assumptions)
+        if g.route:
+            rec["route"] = g.route.to_dict()
         if a.status == "clarify":
             rec.update(status="needs_clarification", clarifying_question=a.clarifying_question)
         else:
             gr = g.guard
-            warnings = self.critic.review(redacted_question=g.redacted_question, sql=gr.sql,
-                                          explanation=a.explanation, assumptions=a.assumptions)
             rec.update(status="pending_review", llm_sql=gr.sql, review_hash=sql_hash(gr.sql),
                        explanation=a.explanation, tables_used=gr.tables, sensitive_tables=gr.sensitive_tables,
                        guard_notes=gr.notes, estimated_bytes=g.estimated_bytes,
                        warnings=[w.model_dump() for w in warnings])
         self.store.insert(rec)
         return self.store.get(rec["id"])
+
+    def _review(self, g: Generation) -> list[Warning_]:
+        if g.guard is None:  # a clarifying question: nothing to review
+            return []
+        return self.critic.review(redacted_question=g.redacted_question, sql=g.guard.sql,
+                                  explanation=g.answer.explanation, assumptions=g.answer.assumptions)
+
+    def _escalate(self, question: str, g: Generation, warnings: list[Warning_]) -> tuple[Generation, list[Warning_]]:
+        """A small model's SQL is probably wrong: let a large model rewrite it once. Keeps the first
+        answer, with its warnings, if no large model is available."""
+        doubts = " ".join(w.message for w in warnings if w.severity == "high")
+        try:
+            better = self.generator.generate(question, previous_sql=g.guard.sql, reviewer_feedback=doubts)
+        except LLMError as e:
+            g.errors.append(f"could not move up to a large model: {str(e)[:300]}")
+            return g, warnings
+        if self.generator.is_small(better.model):  # every large model was down
+            g.errors.append("could not move up: no large model answered")
+            return g, warnings
+        better.route = g.route
+        better.route.escalated = "The small model's SQL looked wrong"
+        better.attempts += g.attempts
+        better.latency_ms += g.latency_ms
+        better.errors = g.errors + better.errors
+        return better, self._review(better)
 
     def _reuse(self, rec: dict) -> dict | None:
         """Pending review built from the last approved SQL for this question, or None to ask the AI.
@@ -135,11 +172,15 @@ class QueryService:
         started = time.monotonic()
         q = redact(rec["question"])
         try:
+            at = time.monotonic()
             gr = check_sql(src["final_sql"], self.catalog, allowed_parameters=q.placeholders,
                            default_limit=self.settings.default_limit, max_rows=self.settings.max_rows)
             if set(gr.parameters) - set(q.values):
                 return None
+            record("guard", at)
+            at = time.monotonic()
             estimated = dry_run(self.bq, gr.physical_sql, q.values)
+            record("dry_run", at)
         except Exception:  # noqa: BLE001 - schema changed, table gone, ...: just ask the AI
             return None
         rec.update(status="pending_review", reused_from=src["id"], redacted_question=q.text, parameters=q.values,
@@ -168,18 +209,22 @@ class QueryService:
             raise ServiceError(409, "this is not the version you reviewed; reload the request")
         if not confirm_explanation:
             raise ServiceError(400, "confirm that the explanation matches your question before approving")
+        started = time.monotonic()
         self._require_read_only_connection()
 
         gr = self._guard(sql, rec)
         if gr.sensitive_tables and not (reason or "").strip():
             raise ServiceError(400, f"a reason is required for queries on {', '.join(gr.sensitive_tables)}")
         self._dry_run(gr, rec)  # fails fast with a clear error before anything is marked approved
+        with collect() as again:
+            record("recheck", started)
 
         claimed = self.store.update(request_id, {
             "status": "executing", "final_sql": gr.sql, "final_sql_hash": sql_hash(gr.sql),
             "edited": sql_hash(gr.sql) != rec["review_hash"], "reviewer": self.settings.local_user,
             "reviewed_at": now(), "review_reason": (reason or "").strip() or None,
             "tables_used": gr.tables, "sensitive_tables": gr.sensitive_tables,
+            "trace": (rec.get("trace") or []) + again,
         }, expect_status="pending_review")
         if not claimed:
             raise ServiceError(409, "this request was already approved or rejected")

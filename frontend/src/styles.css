@@ -324,7 +324,28 @@ a.btn { color: inherit; text-decoration: none; }
 .req-meta .link { font: inherit; }
 
 .path { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.step { position: relative; display: grid; gap: var(--s-75); align-content: start; padding-right: var(--s-100); }
+.step { position: relative; padding-right: var(--s-100); }
+.step-in { display: grid; gap: var(--s-75); align-content: start; justify-items: start; width: 100%; padding: 0; border: 0; border-radius: var(--r-lg); background: none; color: inherit; text-align: left; }
+button.step-in:hover .step-label, .is-open .step-label { color: var(--marigold); }
+button.step-in:active { transform: translateY(1px); }
+.step-caret { margin-left: var(--s-50); vertical-align: -1px; transition: transform 0.5s var(--curve); }
+.is-open .step-caret { transform: rotate(180deg); }
+.step-panel { display: grid; gap: var(--s-200); margin-top: var(--s-300); padding: var(--s-300); border: 1px solid var(--line); border-radius: var(--r-2xl); background: var(--alt); animation: rise 0.5s var(--curve); }
+.step-panel header { display: flex; align-items: center; justify-content: space-between; gap: var(--s-200); }
+.step-panel h2 { font: var(--title-2); }
+.step-panel dd { overflow-wrap: anywhere; }
+.step-panel .facts { padding: 0; border-radius: 0; background: none; }
+.icon-btn { display: grid; place-items: center; width: 44px; height: 44px; flex: none; margin: calc(var(--s-100) * -1); border: 0; border-radius: var(--r-lg); background: none; color: var(--muted); transition: background-color 0.3s var(--curve), color 0.3s var(--curve); }
+.icon-btn:hover { background: var(--line); color: var(--ink); }
+.icon-btn:active { transform: scale(0.98); }
+.events { display: grid; gap: var(--s-200); }
+.event-head { display: flex; justify-content: space-between; gap: var(--s-200); }
+.event-head strong { font: var(--title-4); }
+.event-bar { display: block; height: 4px; margin-top: var(--s-75); border-radius: 2px; overflow: hidden; background: var(--line); }
+.event-bar span { display: block; height: 100%; background: var(--green-lift); transform-origin: 0 50%; }
+.is-bad .event-head strong { color: var(--stop-text); }
+.is-bad .event-bar span { background: var(--stop); }
+.event-more { margin-top: var(--s-75); font: var(--body-6); color: var(--muted); overflow-wrap: anywhere; }
 .step::before { content: ""; position: absolute; top: 11px; left: 24px; right: 0; height: 2px; background: var(--line); }
 .step:last-child::before { display: none; }
 .step-done::before { background: var(--green); }
@@ -541,6 +562,8 @@ tr:hover .row-link { color: var(--green-text); }
   .step { position: static; padding: 0; }
   .step::before { display: none; }
   .step-dot { width: 100%; height: 8px; border-radius: 4px; border-width: 1px; }
+  .step-in { padding: 18px 0; }
+  .is-open .step-dot { outline: 2px solid var(--marigold); outline-offset: 2px; }
   .step-dot > * { display: none; }
   .step-text { position: absolute; left: 0; bottom: 0; width: 100%; }
   .step:not(.is-current) .step-text { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
