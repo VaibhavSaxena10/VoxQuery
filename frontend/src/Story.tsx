@@ -138,15 +138,16 @@ export function Tagline() {
 const PARTS: [string, string, string][] = [
   ["Screen", "React and TypeScript", "The explanation comes before the SQL, so someone who can't read SQL can still judge the query."],
   ["Redactor", "Python", "Swaps IDs, emails and phone numbers for placeholders. The real values join as query parameters at run time and are never pasted into the SQL."],
+  ["Orchestrator", "Small model", "Sorts each question. Simple ones go to a small model and hard ones to a large model. If the small model's SQL fails a check, the large model takes over."],
   ["AI model", "OpenRouter", "Gets descriptions of the tables and nothing else. If the main model is busy, a backup model takes over."],
   ["SQL guard", "sqlglot", "Parses the SQL into a tree, so tricks with spacing or comments don't get through. One SELECT, listed tables and columns only."],
   ["Approval", "FastAPI", "Tied to a fingerprint of the SQL you reviewed. It works once, so what you approved is what runs."],
   ["Database", "BigQuery", "A dry run prices the query first. The account can only read, and a cap stops anything too expensive."],
-  ["Audit log", "SQLite", "Keeps the question, the SQL and the decision. It never keeps results."],
+  ["Audit log", "SQLite", "Keeps the question, every AI call and check, the SQL and the decision. It never keeps results."],
 ];
 
 export function Built({ schema }: { schema: Schema }) {
-  const [at, setAt] = useState(3);
+  const [at, setAt] = useState(4);
   const hidden = Object.values(schema.tables).reduce((n, t) => n + t.hidden_columns.length, 0);
   return (
     <Reveal className="built" labelledBy="built-title">
@@ -161,8 +162,8 @@ export function Built({ schema }: { schema: Schema }) {
       </div>
       <p className="built-why" role="status" key={at}>{PARTS[at][2]}</p>
       <dl className="proof">
-        <div><dt>automated tests, including privacy checks</dt><dd>178</dd></div>
-        <div><dt>test questions with known correct SQL</dt><dd>13</dd></div>
+        <div><dt>automated tests, including privacy checks</dt><dd>231</dd></div>
+        <div><dt>test questions with known correct SQL</dt><dd>14</dd></div>
         <div><dt>columns the AI is never told about</dt><dd>{hidden}</dd></div>
       </dl>
     </Reveal>

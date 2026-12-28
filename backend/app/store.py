@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 JSON_FIELDS = {"parameters", "llm_errors", "assumptions", "tables_used", "sensitive_tables",
-               "guard_notes", "warnings"}
+               "guard_notes", "warnings", "route", "trace"}
 BOOL_FIELDS = {"edited"}
 
 SCHEMA = """
@@ -58,11 +58,13 @@ CREATE TABLE IF NOT EXISTS query_requests (
     error               TEXT,             -- generation or execution error, for the human
     cache_key           TEXT,             -- sha256 of the normalised redacted question (SQL reuse)
     reused_from         TEXT              -- id of the approved request whose SQL was reused (no AI call)
+    route               TEXT              -- orchestrator: size chosen, why, and whether it moved up
+    trace               TEXT              -- one entry per AI call and check: time, tokens, cost (see trace.py)
 );
 CREATE INDEX IF NOT EXISTS ix_requests_created ON query_requests (created_at);
 """
 # Columns added after the first release: added to existing databases on start-up.
-MIGRATIONS = {"cache_key": "TEXT", "reused_from": "TEXT"}
+MIGRATIONS = {"cache_key": "TEXT", "reused_from": "TEXT", "route": "TEXT", "trace": "TEXT"}
 
 
 def now() -> str:

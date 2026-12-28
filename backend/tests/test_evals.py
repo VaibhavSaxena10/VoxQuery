@@ -79,7 +79,7 @@ def test_verdicts_never_contain_result_values():
 # -------------------------------------------------------------------------- golden set
 def test_golden_set_loads_and_every_golden_query_passes_the_guard(catalog):
     cases = load_cases(catalog)
-    assert len(cases) == 13
+    assert len(cases) == 14
     for c in cases:
         assert c.expect in ("sql", "clarify")
         for sql in c.golden:

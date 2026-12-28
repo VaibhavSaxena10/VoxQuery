@@ -15,6 +15,7 @@ import openai
 from pydantic import BaseModel, ValidationError
 from sqlglot import exp, parse_one
 
+from .amounts import missing_from_sql
 from .catalog import Catalog
 from .config import Settings
 from .openrouter import LLMError, complete_json, make_client, parse_models
@@ -57,6 +58,21 @@ def rule_checks(sql: str) -> list[Warning_]:
     return out
 
 
+def amount_checks(question: str, sql: str) -> list[Warning_]:
+    """The question says "डेढ़ करोड़" but the SQL uses another number: almost certainly a misreading."""
+    return [Warning_(source="rule", severity="high",
+                     message=f"The question says {words}, which is {_indian(value)}, but the SQL doesn't use that number.")
+            for words, value in missing_from_sql(question, sql)]
+
+
+def _indian(n: int) -> str:
+    """15000000 -> 1,50,00,000"""
+    s, tail = str(n)[:-3], str(n)[-3:]
+    while s:
+        s, tail = s[:-2], f"{s[-2:]},{tail}"
+    return tail
+
+
 # ---------------------------------------------------------------------------------- AI critic
 CRITIC_INTRO = """You review SQL written by another AI for VoxQuery, before a human decides whether to run it.
 You never see the data. You know only the schema below, the user's question, the SQL and its explanation.
@@ -86,7 +102,7 @@ class Critic:
 
     def review(self, *, redacted_question: str, sql: str, explanation: str,
                assumptions: list[str]) -> list[Warning_]:
-        warnings = rule_checks(sql)
+        warnings = amount_checks(redacted_question, sql) + rule_checks(sql)
         if self.settings.critic_enabled and self.client is not None:
             warnings += self._ai_review(redacted_question, sql, explanation, assumptions)
         return warnings
@@ -98,7 +114,7 @@ class Critic:
                                         "Assumptions:\n" + "\n".join(f"- {a}" for a in assumptions)},
         ]
         try:
-            raw, _ = complete_json(self.client, self.settings, messages, self.models, [], max_tokens=1500)
+            raw, _ = complete_json(self.client, self.settings, messages, self.models, [], max_tokens=1500, job="review")
             reply = _CriticReply.model_validate(_loads(raw))
         except (LLMError, ValueError, ValidationError) as e:
             return [Warning_(source="critic", severity="low",

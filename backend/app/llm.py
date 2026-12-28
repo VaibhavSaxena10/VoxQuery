@@ -1,11 +1,12 @@
 """Turn a question into SQL with an LLM on OpenRouter.
 
-    question -> redact() -> build_messages() -> OpenRouter (model fallback) -> parse JSON -> SQL guard
+    question -> redact() -> orchestrator (router.py) picks small or large models -> build_messages() -> OpenRouter (model fallback) -> parse JSON -> SQL guard
                                                     ^                                          -> BigQuery dry run
                                                     +---- repair: send back the error only ----+
 
 Every SQL answer goes through the SQL guard (sql_guard.py) and, when configured, a BigQuery dry run.
 Their rejection reasons (cleaned of values) are what the repair round sends back to the model.
+When a small model's SQL is rejected, the repair goes to the large model instead.
 """
 from __future__ import annotations
 
@@ -25,7 +26,9 @@ from .config import Settings
 from .openrouter import LLMError, complete_json, make_client, parse_models
 from .prompts import build_messages
 from .redact import RedactedText, redact
+from .router import Route, Router
 from .sql_guard import GuardError, GuardResult, check_sql
+from .trace import record
 
 __all__ = ["LLMError", "InvalidAnswer", "SqlAnswer", "Generation", "SqlGenerator", "parse_answer"]
 
@@ -59,6 +62,7 @@ class Generation:
     guard: GuardResult | None = None   # None when the model asked a clarifying question
     estimated_bytes: int | None = None # from the BigQuery dry run, when one is configured
     errors: list[str] = field(default_factory=list)  # model/repair problems along the way
+    route: Route | None = None         # the orchestrator's choice; None when it is off or was skipped
 
 
 def extract_json(raw: str | None) -> dict:
@@ -105,6 +109,7 @@ class SqlGenerator:
         self.dry_run = dry_run
         self.models = parse_models(settings.openrouter_models)
         self.client = client or make_client(settings)
+        self.router = Router(settings, self.client)
 
     def generate(
         self,
@@ -125,14 +130,30 @@ class SqlGenerator:
         redacted = RedactedText(q.text, {**q.values, **(feedback.values if feedback else {})})
         messages = build_messages(self.catalog, redacted, previous_sql=previous_sql,
                                   reviewer_feedback=feedback.text if feedback else None)
-        models = [model] if model else self.models
+        route: Route | None = None
+        if model:
+            models = [model]
+        elif not self.router.enabled:
+            models = self.models
+        elif previous_sql is not None or reviewer_feedback:
+            models = self.router.order("large")  # the first try wasn't good enough: no need to ask
+        else:
+            route = self.router.route(redacted.text)
+            models = self.router.order(route.size)
         errors: list[str] = []
 
         for attempt in range(1, self.settings.llm_max_repairs + 2):
             raw, used_model = complete_json(self.client, self.settings, messages, models, errors)
             try:
-                answer = parse_answer(raw)
-                guard = validate_answer(answer, self.catalog, redacted, self.settings)
+                checked = time.monotonic()
+                try:
+                    answer = parse_answer(raw)
+                    guard = validate_answer(answer, self.catalog, redacted, self.settings)
+                except InvalidAnswer as e:
+                    record("guard", checked, ok=False, note=str(e))
+                    raise
+                if guard is not None:
+                    record("guard", checked)
                 estimated = self._check_with_bigquery(guard, redacted)
             except InvalidAnswer as e:
                 errors.append(f"attempt {attempt} ({used_model}): {e}")
@@ -142,21 +163,35 @@ class SqlGenerator:
                     {"role": "user", "content": f"That reply was invalid: {e}. "
                                                 "Reply again with the corrected JSON object only."},
                 ]
-                models = [used_model]  # keep the repair conversation on the same model
+                if model is None and self.is_small(used_model):
+                    if route:
+                        route.escalated = "The small model's SQL failed a check"
+                    models = self.router.order("large")
+                else:
+                    models = [used_model]  # keep the repair conversation on the same model
                 continue
+            if route and self.is_small(used_model):
+                route.escalated = None  # no large model answered; the small one fixed its own SQL
             return Generation(
                 answer=answer, model=used_model, attempts=attempt,
                 latency_ms=int((time.monotonic() - started) * 1000),
                 redacted_question=redacted.text, parameters=redacted.values,
-                guard=guard, estimated_bytes=estimated, errors=errors,
+                guard=guard, estimated_bytes=estimated, errors=errors, route=route,
             )
         raise LLMError("no valid answer after repairs: " + "; ".join(errors))
+
+    def is_small(self, model: str) -> bool:
+        return model in self.router.small and model not in self.models
 
     def _check_with_bigquery(self, guard: GuardResult | None, redacted: RedactedText) -> int | None:
         if guard is None or self.dry_run is None:
             return None
+        started = time.monotonic()
         try:
-            return self.dry_run(guard, redacted.values)
+            estimated = self.dry_run(guard, redacted.values)
         except Exception as e:  # noqa: BLE001 - BigQuery's verdict, cleaned, goes to the repair round
-            raise InvalidAnswer("BigQuery rejected the SQL: "
-                                + error_for_llm(str(e), self.catalog.physical_to_logical())) from e
+            reason = error_for_llm(str(e), self.catalog.physical_to_logical())
+            record("dry_run", started, ok=False, note=reason)
+            raise InvalidAnswer(f"BigQuery rejected the SQL: {reason}") from e
+        record("dry_run", started)
+        return estimated

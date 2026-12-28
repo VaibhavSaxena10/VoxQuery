@@ -155,7 +155,7 @@ rules:
   - Use only the tables and columns listed. Never use SELECT *; name the columns you need.
   - Always end with LIMIT (default 100, at most 500) unless the result is a single aggregate row.
   - Sale prices are in listings.price, rents in listings.monthly_rent. Always filter listing_type to match and never mix the two.
-  - Money is INR. 1 lakh = 100000, 1 crore = 10000000.
+  - Money is INR. 1 lakh = 100000, 1 crore = 10000000. डेढ़ = 1.5, ढाई = 2.5, सवा = +0.25, साढ़े = +0.5, पौने = -0.25 (साढ़े तीन करोड़ = 35000000).
   - Property searches show only status = 'available' unless the user asks otherwise.
   - Distance to metro/schools/etc. per listing comes from nearby_amenities (more precise than localities.transit_distance_km).
   - nearby_amenities and visit_slots have many rows per listing. Aggregate them (MIN, COUNT) or use EXISTS so listings are not duplicated.
@@ -163,7 +163,7 @@ rules:
   - BOOLEAN columns are filtered as `WHERE col` / `COUNTIF(col)`.
   - For calendar dates from TIMESTAMP columns use DATE(col, 'Asia/Kolkata').
   - Text comparisons on names should be case-insensitive (LOWER(a) = LOWER(b)).
-  - Percentages: ROUND(100 * COUNTIF(cond) / COUNT(*), 1).
+  - "Percentages: ROUND(100 * COUNTIF(cond) / COUNT(*), 1)."
   - If the question is ambiguous or needs data not in these tables, ask a clarifying question instead of guessing.
 
 examples:
