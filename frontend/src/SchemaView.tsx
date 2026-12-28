@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ExternalLink, Lock } from "lucide-react";
+import { ArrowSquareOut, Lock } from "@phosphor-icons/react";
 import type { Schema } from "./api";
 import { CustomerTag } from "./ui";
 
@@ -25,7 +25,7 @@ export function SchemaView({ schema, error }: { schema: Schema | null; error: st
           the question is sent.
         </p>
         <a className="btn btn-secondary" href="/api/schema/prompt" target="_blank" rel="noreferrer">
-          Read the exact text<ExternalLink size={16} aria-hidden /><span className="sr-only"> (opens in a new tab)</span>
+          Read the exact text<ArrowSquareOut size={16} aria-hidden /><span className="sr-only"> (opens in a new tab)</span>
         </a>
       </header>
 
@@ -36,7 +36,7 @@ export function SchemaView({ schema, error }: { schema: Schema | null; error: st
               <li key={n}>
                 <button aria-current={n === name ? "true" : undefined} onClick={() => setPicked(n)}>
                   <code>{n}</code>
-                  {schema.tables[n].sensitive && <Lock size={13} role="img" aria-label="customer data" />}
+                  {schema.tables[n].sensitive && <Lock size={14} role="img" aria-label="customer data" />}
                 </button>
               </li>
             ))}

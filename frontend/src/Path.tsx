@@ -1,7 +1,8 @@
 // Where a request stands between the question and the data. Every step states a recorded fact.
-import { Check, Loader2, X } from "lucide-react";
+import { Check, X } from "@phosphor-icons/react";
 import type { Req } from "./api";
 import { clock, seconds } from "./format";
+import { Busy } from "./ui";
 
 type State = "done" | "you" | "busy" | "stop" | "todo";
 export interface Step { state: State; label: string; detail?: string }
@@ -19,7 +20,7 @@ export const WRITING_STEPS: Step[] = [
   { state: "busy", label: "Writing SQL", detail: "from table descriptions" },
   { state: "todo", label: "Checks" },
   { state: "todo", label: "Your approval" },
-  { state: "todo", label: "Read-only run" },
+  { state: "todo", label: "Read only run" },
 ];
 
 export function stepsFor(r: Req): Step[] {
@@ -27,10 +28,10 @@ export function stepsFor(r: Req): Step[] {
   const todo = (label: string): Step => ({ state: "todo", label });
   if (r.status === "needs_clarification") {
     return [asked, { state: "you", label: "Your answer", detail: "the AI needs a detail" },
-      todo("Checks"), todo("Your approval"), todo("Read-only run")];
+      todo("Checks"), todo("Your approval"), todo("Read only run")];
   }
   if (r.status === "generation_failed") {
-    return [asked, { state: "stop", label: "No SQL written" }, todo("Checks"), todo("Your approval"), todo("Read-only run")];
+    return [asked, { state: "stop", label: "No SQL written" }, todo("Checks"), todo("Your approval"), todo("Read only run")];
   }
   const written: Step = r.reused_from
     ? { state: "done", label: "SQL reused", detail: "no AI call" }
@@ -42,15 +43,15 @@ export function stepsFor(r: Req): Step[] {
   };
   switch (r.status) {
     case "pending_review":
-      return [asked, written, checked, { state: "you", label: "Your approval", detail: "nothing has run" }, todo("Read-only run")];
+      return [asked, written, checked, { state: "you", label: "Your approval", detail: "nothing has run" }, todo("Read only run")];
     case "rejected":
       return [asked, written, checked, { state: "stop", label: "Rejected", detail: clock(r.reviewed_at) }, { state: "todo", label: "Never ran" }];
     case "executing":
-      return [asked, written, checked, approved, { state: "busy", label: "Running", detail: "read-only" }];
+      return [asked, written, checked, approved, { state: "busy", label: "Running", detail: "read only" }];
     case "failed":
       return [asked, written, checked, approved, { state: "stop", label: "Run failed" }];
     default:
-      return [asked, written, checked, approved, { state: "done", label: "Ran read-only", detail: seconds(r.duration_ms) }];
+      return [asked, written, checked, approved, { state: "done", label: "Ran read only", detail: seconds(r.duration_ms) }];
   }
 }
 
@@ -62,9 +63,9 @@ export function Path({ steps }: { steps: Step[] }) {
       {steps.map((s, i) => (
         <li key={i} className={`step step-${s.state}${i === at ? " is-current" : ""}`} aria-current={i === at ? "step" : undefined}>
           <span className="step-dot" aria-hidden>
-            {s.state === "done" && <Check size={13} strokeWidth={3} />}
-            {s.state === "stop" && <X size={13} strokeWidth={3} />}
-            {s.state === "busy" && <Loader2 size={13} strokeWidth={3} className="spin" />}
+            {s.state === "done" && <Check size={12} weight="bold" />}
+            {s.state === "stop" && <X size={12} weight="bold" />}
+            {s.state === "busy" && <Busy />}
           </span>
           <span className="step-text">
             <span className="step-label">{s.label}<span className="sr-only"> ({SPOKEN[s.state]})</span></span>

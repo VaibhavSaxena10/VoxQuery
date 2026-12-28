@@ -19,3 +19,5 @@ frontend/dist/
 backend/evals/results/
 # TypeScript build cache
 *.tsbuildinfo
+# Google credentials: never commit
+application_default_credentials.json

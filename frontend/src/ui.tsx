@@ -1,15 +1,20 @@
 // Small shared pieces: status badge, table names, redaction bars, error notices.
-import { Lock } from "lucide-react";
+import { Lock } from "@phosphor-icons/react";
 import type { Req } from "./api";
 import { statusLabel, statusTone } from "./format";
 
 export function Mark() {
   return (
     <svg className="mark" viewBox="0 0 32 32" aria-hidden>
-      <rect width="32" height="32" rx="5" className="mark-bg" />
+      <rect width="32" height="32" rx="6" className="mark-bg" />
       <path d="M7 9h4l5 12 5-12h4l-7 16h-4z" className="mark-v" />
     </svg>
   );
+}
+
+/** Work in progress inside a button or a line of text. */
+export function Busy() {
+  return <span className="busy" aria-hidden />;
 }
 
 export function StatusBadge({ req }: { req: Req }) {
@@ -17,7 +22,7 @@ export function StatusBadge({ req }: { req: Req }) {
 }
 
 export function CustomerTag({ children = "customer data" }: { children?: string }) {
-  return <span className="tag-customer"><Lock size={12} aria-hidden />{children}</span>;
+  return <span className="tag-customer"><Lock size={12} weight="bold" aria-hidden />{children}</span>;
 }
 
 export function TableList({ tables, sensitive }: { tables: string[]; sensitive: string[] }) {

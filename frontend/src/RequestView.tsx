@@ -1,11 +1,11 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { Check, Download, Loader2, RotateCcw } from "lucide-react";
+import { ArrowCounterClockwise, Check, DownloadSimple } from "@phosphor-icons/react";
 import { api, ApiError, type CheckResult, type Limits, type Req, type Results, type Warning } from "./api";
 import { bytes, clock, int, seconds, vq } from "./format";
 import { modelName, Path, stepsFor } from "./Path";
 import { ResultsTable } from "./ResultsTable";
 import { SqlPane } from "./SqlPane";
-import { CustomerTag, Problem, Redacted, TableList } from "./ui";
+import { Busy, CustomerTag, Problem, Redacted, TableList } from "./ui";
 
 interface Props {
   req: Req;
@@ -86,7 +86,7 @@ export function RequestView(p: Props) {
 }
 
 function AskAgain({ onClick }: { onClick: () => void }) {
-  return <button className="btn btn-secondary" onClick={onClick}><RotateCcw size={16} aria-hidden />Edit and ask again</button>;
+  return <button className="btn btn-secondary" onClick={onClick}><ArrowCounterClockwise size={16} aria-hidden />Edit and ask again</button>;
 }
 
 /* ------------------------------------------------------------------ pending review */
@@ -156,7 +156,7 @@ function Review({ req, limits, onUpdate, onOpen, onResults }: Props) {
                 </div>
                 <button className="btn btn-secondary" onClick={() => { setSql(original); setShowAi(false); }}>Undo edits</button>
                 <button className="btn btn-secondary" onClick={runCheck} disabled={checking || !sql.trim()}>
-                  {checking && <Loader2 className="spin" size={16} aria-hidden />}Check edit
+                  {checking && <Busy />}Check edit
                 </button>
               </div>
             )}
@@ -266,7 +266,7 @@ function Decision({ req, sql, edited, unchecked, sensitive, scan, limits, onUpda
         {error && <Problem title="Not rejected" {...error} />}
         <div className="decision-actions">
           <button type="submit" className="btn btn-danger" disabled={!feedback.trim() || busy}>
-            {busy && <Loader2 className="spin" size={18} aria-hidden />}
+            {busy && <Busy />}
             {regenerate ? (busy ? "Rewriting" : "Reject and rewrite") : "Reject query"}
           </button>
           <button type="button" className="btn btn-secondary" onClick={() => { setRejecting(false); setError(null); }} disabled={busy}>Back</button>
@@ -301,14 +301,14 @@ function Decision({ req, sql, edited, unchecked, sensitive, scan, limits, onUpda
       {error && <Problem title="Not run" {...error} />}
       <div className="decision-actions">
         <button className="btn btn-primary" onClick={approve} disabled={!canApprove} aria-describedby="decision-hint">
-          {busy && <Loader2 className="spin" size={18} aria-hidden />}
+          {busy && <Busy />}
           {busy ? "Running" : edited ? "Approve edited SQL" : "Approve and run"}
         </button>
         <button className="btn btn-secondary" onClick={() => { setRejecting(true); setError(null); }} disabled={busy}>Reject</button>
       </div>
       <p className="decision-hint" id="decision-hint">
         {missing.length > 0 ? `To approve, ${missing.join(" and ")}.`
-          : `Runs once, read-only${limits ? `, up to ${int(limits.max_rows)} rows` : ""}.`}
+          : `Runs once, read only${limits ? `, up to ${int(limits.max_rows)} rows` : ""}.`}
       </p>
     </section>
   );
@@ -366,7 +366,7 @@ function Clarify({ req, onUpdate, onOpen }: Props) {
       {error && <Problem title="Not sent" {...error} />}
       <div className="decision-actions">
         <button className="btn btn-primary" disabled={!answer.trim() || busy}>
-          {busy && <Loader2 className="spin" size={18} aria-hidden />}{busy ? "Writing SQL" : "Send answer"}
+          {busy && <Busy />}{busy ? "Writing SQL" : "Send answer"}
         </button>
       </div>
     </form>
@@ -379,7 +379,7 @@ function Ran({ req, results, limits, onAskAgain }: Props) {
   const ttl = limits?.results_ttl_s ?? 1800;
   const csvLive = !!req.reviewed_at && Date.now() - Date.parse(req.reviewed_at) < ttl * 1000;
   const csv = csvLive && (
-    <a className="btn btn-secondary" href={api.csvUrl(req.id)} download><Download size={16} aria-hidden />Download CSV</a>
+    <a className="btn btn-secondary" href={api.csvUrl(req.id)} download><DownloadSimple size={16} aria-hidden />Download CSV</a>
   );
   const more = req.total_rows != null && req.total_rows > (req.row_count ?? 0);
 

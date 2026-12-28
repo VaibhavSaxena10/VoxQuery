@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     gcp_project: str  # required: set GCP_PROJECT in .env
     bq_dataset: str = "VoxQuery"
     bq_location: str = "US"
+    # Optional path to a credentials JSON file (relative to repo root or absolute).
+    google_application_credentials: Path | None = None
     # The app must run as this read-only identity (never as your own account).
     # Defaults to voxquery-reader@<gcp_project>.iam.gserviceaccount.com
     expected_service_account: str = ""
