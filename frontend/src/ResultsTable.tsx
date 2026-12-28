@@ -30,11 +30,11 @@ export function ResultsTable({ results }: { results: Results }) {
   }, [results.rows, sort]);
 
   if (results.rows.length === 0) {
-    return <p className="notice">The query ran and matched no rows. Try loosening a filter in your question.</p>;
+    return <p className="notice">The query ran and matched no rows. Ask again with a wider filter.</p>;
   }
 
   return (
-    <div className="table-wrap" tabIndex={0} aria-label="Results table, scrolls sideways">
+    <div className="table-wrap" tabIndex={0} role="region" aria-label="Results table">
       <table className="data">
         <thead>
           <tr>
