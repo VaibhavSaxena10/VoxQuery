@@ -30,10 +30,10 @@ class Settings(BaseSettings):
     openrouter_api_key: str = ""
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     # Tried in order; later ones are used only if earlier ones are rate-limited or down.
-    openrouter_models: str = "z-ai/glm-5.3:free,recursive/flint-v1.1:free"
+    openrouter_models: str = "anthropic/claude-haiku-5.5,z-ai/glm-5.3,recursive/flint-v1.1:free"
     # Orchestrator: simple questions go to these models first; everything else to openrouter_models.
     # Empty = orchestrator off, every question goes to openrouter_models.
-    openrouter_small_models: str = "google/gemma-4-26b-a4b-it:free"
+    openrouter_small_models: str = "deepseek/deepseek-v4.1-flash-1214"
     router_models: str = ""  # who does the sorting; empty = the small models
     router_timeout_s: float = 8
     # "deny" = only providers that don't store/train on prompts. "allow" may be needed for some free models.

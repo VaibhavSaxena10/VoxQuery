@@ -178,7 +178,7 @@ export function Closing({ onAsk }: { onAsk: () => void }) {
         <ul>
           <li><strong>No login.</strong> It runs on one computer, for one person. Accounts and roles come next.</li>
           <li><strong>No charts.</strong> Results are a table and a CSV file.</li>
-          <li><strong>Free models can be slow.</strong> An answer can take a minute when they are busy.</li>
+          <li><strong>It can misread a question.</strong> That is why the explanation comes first and a person approves.</li>
         </ul>
       </div>
       <div className="closing-ask">
