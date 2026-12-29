@@ -59,7 +59,7 @@ VoxQuery puts a **human between the AI and the data**, and gives the AI only a *
 
 ```mermaid
 flowchart LR
-    U(["🧑 You<br/>type or speak"]) --> R["🔒 Redact<br/>IDs · emails · phones<br/>→ @placeholders"]
+    U(["🧑 You<br/>type or speak"]) --> R["🔒 Redact<br/>IDs · emails · phones<br/>→ #64;placeholders"]
     R --> C{"♻️ Asked and<br/>approved before?"}
     C -- yes --> G
     C -- no --> O["🧭 Orchestrator<br/>simple or hard?"]
@@ -149,9 +149,9 @@ flowchart TB
     subgraph LOCAL["🖥️ Your machine: trusted"]
         direction TB
         Q["Your question"] --> RED["Redactor"]
-        RED -->|"values kept here"| VAL[("@cust_id = CUS…<br/>@email = …")]
+        RED -->|"values kept here"| VAL[("#64;cust_id = CUS…<br/>#64;email = …")]
         UI["Review screen"]
-        DB[("Audit log: SQLite<br/>SQL + metadata only<br/>no results")]
+        DB[("Audit log: SQLite or Firestore<br/>SQL + metadata only<br/>no results")]
     end
 
     subgraph CLOUD_AI["☁️ LLM provider: untrusted"]
@@ -164,7 +164,7 @@ flowchart TB
     end
 
     RED -->|"catalog + redacted question"| LLM
-    LLM -->|"SQL with @placeholders"| UI
+    LLM -->|"SQL with #64;placeholders"| UI
     UI -->|"approved SQL + bound values"| SA
     SA --> DATA
     DATA -->|"rows"| UI
