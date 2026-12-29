@@ -12,7 +12,7 @@ An AI writes the SQL. A human approves it. The AI never sees your data.**
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![BigQuery](https://img.shields.io/badge/Google_BigQuery-4285F4?logo=googlecloud&logoColor=white)
 ![OpenRouter](https://img.shields.io/badge/LLMs_via-OpenRouter-6566F1)
-![Tests](https://img.shields.io/badge/tests-231_passing-2ea44f)
+![Tests](https://img.shields.io/badge/tests-258_passing-2ea44f)
 
 <img src="docs/images/ask.png" alt="VoxQuery ask screen: a question box with Speak, English / Hindi toggle and example questions, beside an isometric city of listings" width="900">
 
@@ -28,6 +28,7 @@ An AI writes the SQL. A human approves it. The AI never sees your data.**
 - [Features](#features)
 - [Models and accuracy](#models-and-accuracy)
 - [Architecture](#architecture)
+- [Sign-in and visitor limits](#sign-in-and-visitor-limits)
 - [Getting started](#getting-started)
 - [Commands](#commands)
 - [API](#api)
@@ -183,7 +184,7 @@ flowchart TB
 | SQL changes after you reviewed it | Approval is single-use and tied to a SHA-256 of the exact SQL you saw. Edited SQL is re-checked first. |
 | Customer data gets approved without thought | Sensitive tables are flagged. Approving needs a ticked "explanation matches my question" and a stated reason. |
 | Credentials leak | No key files at all: the app impersonates a read-only service account through Application Default Credentials and checks at start-up that it has no write permissions. The OpenRouter key lives only in `.env`, which is git-ignored, and never reaches the browser. |
-| Someone else uses your server | It binds to 127.0.0.1, checks the Host and Origin headers, and requires an `X-VoxQuery: 1` header on every change. |
+| Someone else uses your server | Online, everyone signs in with Google, and visitors get a few questions a day. On your laptop it binds to 127.0.0.1 only. Host and Origin headers are checked, and every change needs an `X-VoxQuery: 1` header. |
 | Prompts are stored by the provider | `OPENROUTER_DATA_COLLECTION=deny` routes only to providers that don't store or train on prompts. |
 
 ---
@@ -265,7 +266,52 @@ flowchart LR
 | LLM | `openai` SDK pointed at OpenRouter |
 | Data | Google BigQuery, read-only service account through ADC impersonation |
 | Storage | SQLite audit log (SQL and metadata only) |
-| Tests | pytest: 231 tests, including an end-to-end privacy test |
+| Tests | pytest: 258 tests, including an end-to-end privacy test |
+
+---
+
+## Sign-in and visitor limits
+
+The live demo is protected so it can sit on a resume without inviting spam or running up API bills.
+
+```mermaid
+flowchart LR
+    V(["Visitor opens the link"]) --> L["/login<br/>public page, no app code"]
+    L -->|"Sign in with Google"| G["Google ID token"]
+    G --> S["Server checks the token<br/>signature · client ID · expiry · verified email"]
+    S --> C["HttpOnly, Secure session cookie<br/>signed, 8 hours"]
+    C --> R{"Email in OWNER_EMAILS?"}
+    R -- yes --> O["Owner<br/>everything, sees all requests"]
+    R -- no --> VI["Visitor<br/>5 questions a day, 30 for all visitors<br/>sees only their own requests"]
+```
+
+| | Owner (you) | Visitor (anyone with a Google account) |
+|---|---|---|
+| Ask, review, approve, run, CSV | ✅ | ✅ (the dataset is demo data) |
+| AI questions per day | 200 (a safety ceiling) | **5**, and **30** across all visitors together |
+| History | everyone's, kept | only their own, deleted after 30 days |
+
+- **What counts:** asking, regenerating after a rejection, and answering a clarifying question all count, because they call the AI. Reused approved SQL is free, and so are rejecting, editing and checking SQL.
+- **App code is locked:** before signing in, a browser gets only the small login page. The app's code returns `401`, so nobody can download it without signing in. There are no source maps, and the API docs pages (`/docs`, `/openapi.json`) are turned off.
+- **Headers:** a strict Content-Security-Policy (only our own scripts and Google's sign-in), no framing, HSTS and `nosniff`.
+- **On your laptop:** `AUTH_MODE=local` (the default) needs no sign-in, and refuses to run on anything but 127.0.0.1.
+
+<details>
+<summary><b>Turn on sign-in</b></summary>
+
+1. Google Cloud console → **APIs & Services → OAuth consent screen**: set it up as *External*, then publish it.
+2. **Credentials → Create credentials → OAuth client ID → Web application.** Under *Authorized JavaScript origins*, add `http://localhost:8000`, `http://localhost`, and later your deployed URL. No client secret is needed.
+3. In `.env` (or as environment variables in production):
+   ```bash
+   AUTH_MODE=google
+   GOOGLE_CLIENT_ID=1234-abc.apps.googleusercontent.com
+   OWNER_EMAILS=you@gmail.com
+   SESSION_SECRET=<python -c "import secrets; print(secrets.token_urlsafe(48))">
+   ALLOWED_HOSTS=localhost          # plus your deployed host name
+   ```
+4. Run `python -m app` and open http://localhost:8000. Use `localhost`, not `127.0.0.1`, because Google only accepts origins you registered.
+
+</details>
 
 ---
 
@@ -353,10 +399,14 @@ Run from `backend/`:
 
 ## API
 
-Every state-changing request needs the header `X-VoxQuery: 1`.
+With `AUTH_MODE=google`, everything except the first three routes needs you to be signed in. Every state-changing request needs the header `X-VoxQuery: 1`.
 
 | Method | Path | Does |
 |---|---|---|
+| GET | `/api/auth/config` | sign-in mode and Google client ID (public) |
+| POST | `/api/auth/login` `{credential}` | swap a Google ID token for a session cookie (public) |
+| POST | `/api/auth/logout` | sign out |
+| GET | `/api/auth/me` | who you are and your questions left today |
 | GET | `/api/health` | read-only connection report |
 | GET | `/api/schema`, `/api/schema/prompt` | what the AI is allowed to know (the exact prompt text) |
 | GET | `/api/limits` | bytes cap, row limits, CSV lifetime |
@@ -383,7 +433,7 @@ flowchart LR
     CMP --> OUT["PASS / WRONG / CLARIFIED / INVALID<br/>accuracy · latency · repairs<br/>no values printed"]
 ```
 
-- **231 pytest tests**, covering: the SQL guard and its bypass attempts, redaction (including spoken IDs and Hindi), amounts, catalog and table-name mapping, the approval workflow and its single-use hash, reuse, the router, trace, the API's local-only checks, and the eval comparator.
+- **258 pytest tests**, covering: sign-in (forged and expired sessions, privacy between users, daily limits, locked app files), the SQL guard and its bypass attempts, redaction (including spoken IDs and Hindi), amounts, catalog and table-name mapping, the approval workflow and its single-use hash, reuse, the router, trace, the API's local-only checks, and the eval comparator.
 - **End-to-end privacy test** (`tests/test_privacy_e2e.py`): plants marker values in query results, dry-run errors, execution errors and PII, drives a full ask → repair → approve → reject → regenerate → clarify → CSV journey, and asserts no marker ever appears in what the LLM or critic received, or in the audit log. It was mutation-tested: switching off redaction or error cleaning makes it fail.
 - **Execution-accuracy evals**: see [Models and accuracy](#models-and-accuracy).
 
@@ -395,7 +445,9 @@ flowchart LR
 VoxQuery/
 ├── backend/
 │   ├── app/                 FastAPI app
-│   │   ├── main.py          routes, local-only protection
+│   │   ├── main.py          routes, sign-in checks, security headers
+│   │   ├── auth.py          Sign in with Google, sessions, daily limits
+│   │   ├── login/           the public sign-in page (no app code)
 │   │   ├── service.py       ask → guard → dry run → critic → review → run
 │   │   ├── catalog.py       builds what the AI is allowed to know
 │   │   ├── llm.py           prompts, model fallback, repair loop
@@ -412,7 +464,7 @@ VoxQuery/
 │   ├── catalog/             schema_snapshot.json + semantic_layer.yaml (the AI's whole view)
 │   ├── evals/golden.yaml    golden questions and SQL
 │   ├── scripts/             CLI: check_connection, ask, run, run_evals, …
-│   └── tests/               231 tests
+│   └── tests/               258 tests
 ├── frontend/src/            React review screen and voice input
 ├── docs/images/             screenshots for this README
 ├── PRODUCT.md · DESIGN.md   product brief and design system
@@ -428,10 +480,10 @@ VoxQuery/
 - [x] Execution-accuracy evals and an end-to-end privacy test
 - [x] Voice input (English and Hindi), Hindi and Hinglish amounts
 - [x] Reuse of approved SQL, orchestrator, per-step timeline
+- [x] Sign in with Google: owner and visitor roles, daily limits, app code only after sign-in
 - [ ] Larger benchmark (60–100 questions) and a model leaderboard, with an ablation of few-shot, repair and critic
 - [ ] Conversational follow-ups ("now only the 2 BHK ones")
 - [ ] Auto-charts computed locally (the AI picks a chart from column names only)
-- [ ] Google login with analyst and approver roles
 - [ ] Docker, GitHub Actions CI with evals, and deployment on Cloud Run with Secret Manager
 - [ ] BigQuery column-level security and authorized views for customer tables
 

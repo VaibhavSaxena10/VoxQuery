@@ -39,7 +39,7 @@ export function RequestView(p: Props) {
         <p className="req-meta">
           <span>{vq(p.number)}</span>
           {parent && <span>Follows {ref(parent)}</span>}
-          {child && <span>Replaced by {ref(child)}</span>}
+          {child && <span>{req.status === "answered" ? "Continued in" : "Replaced by"} {ref(child)}</span>}
         </p>
         <h1 id="req-title">{req.question}</h1>
       </header>
@@ -56,6 +56,15 @@ export function RequestView(p: Props) {
       )}
       {req.status === "pending_review" && <Review {...p} />}
       {req.status === "needs_clarification" && <Clarify {...p} />}
+      {req.status === "answered" && (
+        <section className="block">
+          <h2>The AI asked</h2>
+          <p className="lead">{req.clarifying_question}</p>
+          <h2>You answered</h2>
+          <p className="lead">{req.review_reason}</p>
+          {child && <p>The SQL is in {ref(child)}.</p>}
+        </section>
+      )}
       {req.status === "generation_failed" && (
         <>
           <Problem title="The AI couldn't write a query for this" message={req.error ?? ""} />
@@ -353,6 +362,7 @@ function Clarify({ req, onUpdate, onOpen }: Props) {
     setError(null);
     try {
       const next = await api.clarify(req.id, answer.trim());
+      onUpdate({ ...req, status: "answered", review_reason: answer.trim(), reviewed_at: new Date().toISOString() });
       onUpdate(next);
       onOpen(next.id);
     } catch (err) {

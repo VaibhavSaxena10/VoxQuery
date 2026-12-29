@@ -3,7 +3,8 @@
 Stores SQL and metadata only. Query results are never written here.
 One row per request; status moves forward only:
 
-    needs_clarification | generation_failed | pending_review -> rejected
+    needs_clarification -> answered (the answer starts a new request, whose parent_id points back)
+    generation_failed | pending_review -> rejected
                                               pending_review -> executing -> executed | failed
 """
 from __future__ import annotations
@@ -127,6 +128,23 @@ class Store:
                 "ORDER BY COALESCE(reviewed_at, created_at) DESC, rowid DESC LIMIT 1", (cache_key,)).fetchone()
         return _decode(dict(row)) if row else None
 
+    def delete_older_than(self, cutoff: str, *, keep: set[str] | frozenset[str]) -> int:
+        """Delete requests created before `cutoff` (ISO time), except those by people in `keep`."""
+        sql = "DELETE FROM query_requests WHERE created_at < ?"
+        args: list = [cutoff]
+        if keep:
+            sql += f" AND requested_by NOT IN ({', '.join('?' for _ in keep)})"
+            args.extend(sorted(keep))
+        with self._conn() as c:
+            return c.execute(sql, args).rowcount
+
+    def close_answered_clarifications(self) -> None:
+        """Requests answered before "answered" existed: still marked needs_clarification, but a follow-up
+        request (parent_id) already carries the answer."""
+        with self._conn() as c:
+            c.execute("UPDATE query_requests SET status = 'answered' WHERE status = 'needs_clarification' "
+                      "AND id IN (SELECT parent_id FROM query_requests WHERE parent_id IS NOT NULL)")
+
     def backfill_cache_keys(self, key_fn) -> None:
         """Give requests made before SQL reuse existed their cache key (from the redacted question)."""
         with self._conn() as c:
@@ -135,11 +153,28 @@ class Store:
             c.executemany("UPDATE query_requests SET cache_key = ? WHERE id = ?",
                           [(key_fn(r["redacted_question"]), r["id"]) for r in rows])
 
-    def list(self, limit: int = 50) -> list[dict]:
+    def list(self, limit: int = 50, requested_by: str | None = None) -> list[dict]:
+        """Newest first. With requested_by, only that person's requests (visitors see only their own)."""
+        where, args = ("WHERE requested_by = ? ", [requested_by]) if requested_by is not None else ("", [])
         with self._conn() as c:
-            rows = c.execute("SELECT * FROM query_requests ORDER BY created_at DESC, rowid DESC LIMIT ?",
-                             (limit,)).fetchall()
+            rows = c.execute(f"SELECT * FROM query_requests {where}ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                             (*args, limit)).fetchall()
         return [_decode(dict(r)) for r in rows]
+
+    def count_ai_requests(self, since: str, *, requested_by: str | None = None,
+                          exclude: set[str] | frozenset[str] = frozenset()) -> int:
+        """Requests since `since` (ISO time) that called the AI: everything except reused approved SQL.
+        With requested_by, only that person's; exclude leaves people out (owners, for the visitors' total)."""
+        sql = "SELECT COUNT(*) FROM query_requests WHERE created_at >= ? AND COALESCE(model, '') != 'reused'"
+        args: list = [since]
+        if requested_by is not None:
+            sql += " AND requested_by = ?"
+            args.append(requested_by)
+        if exclude:
+            sql += f" AND requested_by NOT IN ({', '.join('?' for _ in exclude)})"
+            args.extend(sorted(exclude))
+        with self._conn() as c:
+            return c.execute(sql, args).fetchone()[0]
 
 
 def _encode(record: dict) -> dict:

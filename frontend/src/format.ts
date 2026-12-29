@@ -39,6 +39,7 @@ export function statusLabel(r: Req): string {
   const labels: Record<Status, string> = {
     pending_review: "Needs your review",
     needs_clarification: "Needs your answer",
+    answered: "Answered",
     generation_failed: "AI couldn't write SQL",
     executing: "Running",
     executed: `Ran · ${int(r.row_count)} ${r.row_count === 1 ? "row" : "rows"}`,

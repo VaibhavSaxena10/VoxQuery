@@ -13,25 +13,37 @@
     POST /api/queries/{id}/clarify       answer the AI's clarifying question
     GET  /api/queries/{id}/results.csv   CSV of results you just ran (kept in memory briefly)
 
-Local-only protection (there is no login until phase 2):
-  - the server binds to 127.0.0.1 (see __main__.py)
-  - Host must be localhost / 127.0.0.1 (blocks DNS-rebinding tricks)
-  - state-changing requests need the header X-VoxQuery: 1 and, if sent, a localhost Origin.
+    GET  /api/auth/config                login mode and Google client ID (public)
+    POST /api/auth/login                 exchange a Google ID token for a session cookie (public)
+    POST /api/auth/logout                end the session (public)
+    GET  /api/auth/me                    who you are and how many questions you have left today
+
+Protection:
+  - AUTH_MODE=local (default): no login, so the server only runs on 127.0.0.1 (see __main__.py)
+  - AUTH_MODE=google: Sign in with Google (see auth.py). Every /api route except the auth ones needs a
+    session, and so do the app's own files: before sign-in a browser only gets the small login page.
+    Visitors see only their own requests and have a daily limit of AI questions.
+  - Host must be one we serve (localhost, or ALLOWED_HOSTS): blocks DNS-rebinding tricks
+  - state-changing requests need the header X-VoxQuery: 1 and, if sent, an Origin we serve.
     A web page on another site can't add that header without a CORS preflight, which we never
     allow, so it can't make your browser approve or run queries.
+  - security headers on every response (CSP, no framing, no sniffing, HSTS when signed-in mode)
 """
 from __future__ import annotations
 
 import csv
 import io
+from contextlib import contextmanager
 from functools import cached_property
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .auth import (COOKIE, AuthError, LimitReached, Quota, User, check_auth_settings, local_user,
+                   make_session, read_session, user_from_claims, verify_google_token)
 from .bq import QueryResult, check_connection, get_client
 from .catalog import Catalog, load_catalog
 from .config import Settings, get_settings
@@ -43,7 +55,21 @@ from .sql_guard import GuardError, check_sql
 from .store import Store
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+LOGIN_DIR = Path(__file__).resolve().parent / "login"
+# Reachable without signing in: the login page and the routes it calls.
+PUBLIC_PATHS = {"/login", "/login.js", "/login.css", "/api/auth/config", "/api/auth/login", "/api/auth/logout"}
+CSP = "; ".join([
+    "default-src 'self'",
+    "script-src 'self' https://accounts.google.com/gsi/client",
+    "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
+    "frame-src https://accounts.google.com/gsi/",
+    "connect-src 'self' https://accounts.google.com/gsi/",
+    "img-src 'self' data: https://*.googleusercontent.com",
+    "font-src 'self' data:",
+    "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
+])
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]", "testserver"}
+LOOPBACK_IPS = {"127.0.0.1", "[::1]"}
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 # Never returned by the API: real values behind @placeholders stay on the server.
 PRIVATE_FIELDS = {"parameters"}
@@ -62,6 +88,10 @@ class Services:
     @cached_property
     def bq(self):
         return get_client(self.settings)
+
+    @cached_property
+    def quota(self) -> Quota:
+        return Quota(self.settings, self.queries.store)
 
     @cached_property
     def queries(self) -> QueryService:
@@ -104,6 +134,10 @@ class ClarifyBody(BaseModel):
     answer: str = Field(min_length=1, max_length=1000)
 
 
+class LoginBody(BaseModel):
+    credential: str = Field(min_length=20, max_length=5000)
+
+
 def _hostname(value: str | None) -> str:
     """'127.0.0.1:8000' -> '127.0.0.1', '[::1]:8000' -> '[::1]', 'localhost' -> 'localhost'."""
     value = (value or "").strip().lower()
@@ -133,20 +167,135 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
     settings = settings or get_settings()
     services = services or Services(settings, load_catalog(settings))  # catalog errors fail at startup
     catalog = services.catalog
-    app = FastAPI(title="VoxQuery", version="0.6.0")
+    check_auth_settings(settings)
+    google = settings.auth_mode == "google"
+    hosts = LOCAL_HOSTS | settings.hosts if google else LOCAL_HOSTS
+    app = FastAPI(title="VoxQuery", version="0.7.0", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.services = services
 
+    def session_user(request: Request) -> User | None:
+        if not google:
+            return local_user(settings)
+        return read_session(request.cookies.get(COOKIE), settings.session_secret, settings.owners)
+
     @app.middleware("http")
-    async def local_only(request: Request, call_next):
-        if _hostname(request.headers.get("host")) not in LOCAL_HOSTS:
-            return JSONResponse({"detail": "VoxQuery only accepts requests to localhost"}, status_code=403)
+    async def guard_requests(request: Request, call_next):
+        if _hostname(request.headers.get("host")) not in hosts:
+            return JSONResponse({"detail": "VoxQuery doesn't serve this host name"}, status_code=403)
+        if google and request.method in SAFE_METHODS and _hostname(request.headers.get("host")) in LOOPBACK_IPS:
+            # Google sign-in only accepts origins registered by name, and never an IP: use localhost.
+            port = request.url.port
+            target = f"http://localhost{f':{port}' if port else ''}{request.url.path}"
+            return RedirectResponse(target + (f"?{request.url.query}" if request.url.query else ""), status_code=307)
         if request.method not in SAFE_METHODS:
             if request.headers.get("x-voxquery") != "1":
                 return JSONResponse({"detail": "missing X-VoxQuery header"}, status_code=403)
             origin = request.headers.get("origin")
-            if origin and _hostname(origin.split("://", 1)[-1]) not in LOCAL_HOSTS:
+            if origin and _hostname(origin.split("://", 1)[-1]) not in hosts:
                 return JSONResponse({"detail": "cross-site request refused"}, status_code=403)
+        path = request.url.path
+        user = session_user(request)
+        request.state.user = user
+        if user is None and path not in PUBLIC_PATHS and not path.startswith("/login/fonts/"):
+            if path.startswith("/api/") or "." in path.rsplit("/", 1)[-1]:
+                return JSONResponse({"detail": "sign in first"}, status_code=401)
+            return RedirectResponse("/login", status_code=303)  # the app itself: show the login page
         return await call_next(request)
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        h = response.headers
+        h.setdefault("Content-Security-Policy", CSP)
+        h.setdefault("X-Content-Type-Options", "nosniff")
+        h.setdefault("X-Frame-Options", "DENY")
+        h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        h.setdefault("Permissions-Policy", "microphone=(self), camera=(), geolocation=(), payment=()")
+        h.setdefault("Cross-Origin-Opener-Policy", "same-origin-allow-popups")  # Google's sign-in popup
+        if google and settings.cookie_secure:
+            h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        if request.url.path.startswith("/api/") or request.url.path == "/login":
+            h.setdefault("Cache-Control", "no-store")
+        return response
+
+    def me(request: Request) -> User:
+        return request.state.user
+
+    def mine(request: Request, request_id: str) -> dict:
+        """The request, if this person may see it: owners see all, visitors only their own."""
+        rec = services.queries._get(request_id)
+        user = me(request)
+        if not user.is_owner and rec["requested_by"] != user.email:
+            raise ServiceError(404, "request not found")
+        return rec
+
+    @contextmanager
+    def ai_call(request: Request):
+        if not google:
+            yield
+            return
+        with services.quota.reserve(me(request)):
+            yield
+
+    @app.exception_handler(LimitReached)
+    async def limit_reached(_: Request, e: LimitReached):
+        return JSONResponse({"detail": e.message}, status_code=429)
+
+    # --- login
+    @app.get("/login", include_in_schema=False)
+    def login_page(request: Request) -> Response:
+        if not google or request.state.user is not None:
+            return RedirectResponse("/", status_code=303)
+        return FileResponse(LOGIN_DIR / "login.html", media_type="text/html")
+
+    @app.get("/login.js", include_in_schema=False)
+    def login_js() -> Response:
+        return FileResponse(LOGIN_DIR / "login.js", media_type="text/javascript")
+
+    @app.get("/login.css", include_in_schema=False)
+    def login_css() -> Response:
+        return FileResponse(LOGIN_DIR / "login.css", media_type="text/css")
+
+    login_fonts = {p.name: p for p in (LOGIN_DIR / "fonts").glob("*.woff2")}
+
+    @app.get("/login/fonts/{name}", include_in_schema=False)
+    def login_font(name: str) -> Response:
+        if name not in login_fonts:  # only the files that are there: no path tricks
+            return JSONResponse({"detail": "not found"}, status_code=404)
+        return FileResponse(login_fonts[name], media_type="font/woff2",
+                            headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+    @app.get("/api/auth/config")
+    def auth_config() -> dict:
+        return {"mode": settings.auth_mode, "client_id": settings.google_client_id if google else None,
+                "visitor_daily_questions": settings.visitor_daily_questions}
+
+    @app.post("/api/auth/login")
+    def login(body: LoginBody) -> Response:
+        if not google:
+            return JSONResponse({"detail": "sign-in is off (AUTH_MODE=local)"}, status_code=400)
+        try:
+            user = user_from_claims(verify_google_token(body.credential, settings.google_client_id),
+                                    settings.owners)
+        except AuthError as e:
+            return JSONResponse({"detail": str(e)}, status_code=401)
+        response = JSONResponse({"user": user.to_dict()})
+        response.set_cookie(COOKIE, make_session(user, settings.session_secret, settings.session_ttl_s),
+                            max_age=settings.session_ttl_s, httponly=True, secure=settings.cookie_secure,
+                            samesite="lax", path="/")
+        return response
+
+    @app.post("/api/auth/logout")
+    def logout() -> Response:
+        response = JSONResponse({"ok": True})
+        response.delete_cookie(COOKIE, path="/", httponly=True, secure=settings.cookie_secure, samesite="lax")
+        return response
+
+    @app.get("/api/auth/me")
+    def whoami(request: Request) -> dict:
+        user = me(request)
+        usage = services.quota.usage(user) if google else None
+        return {"mode": settings.auth_mode, "user": user.to_dict(), "usage": usage}
 
     @app.exception_handler(ServiceError)
     async def service_error(_: Request, e: ServiceError):
@@ -185,41 +334,55 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
 
     # --- workflow
     @app.post("/api/queries")
-    def ask(body: AskBody) -> dict:
-        return public(services.queries.ask(body.question, fresh=body.fresh))
+    def ask(request: Request, body: AskBody) -> dict:
+        with ai_call(request):
+            return public(services.queries.ask(body.question, fresh=body.fresh, user=me(request).email))
 
     @app.get("/api/queries")
-    def history(limit: int = 50) -> list[dict]:
-        return [public(r) for r in services.queries.store.list(min(max(limit, 1), 500))]
+    def history(request: Request, limit: int = 50) -> list[dict]:
+        user = me(request)
+        return [public(r) for r in services.queries.store.list(
+            min(max(limit, 1), 500), requested_by=None if user.is_owner else user.email)]
 
     @app.get("/api/queries/{request_id}")
-    def get_one(request_id: str) -> dict:
-        return public(services.queries._get(request_id))
+    def get_one(request: Request, request_id: str) -> dict:
+        return public(mine(request, request_id))
 
     @app.post("/api/queries/{request_id}/check")
-    def check(request_id: str, body: CheckBody) -> dict:
+    def check(request: Request, request_id: str, body: CheckBody) -> dict:
+        mine(request, request_id)
         r = services.queries.check(request_id, body.sql)
         return {"ok": True, "sql": r.sql, "tables": r.tables, "sensitive_tables": r.sensitive_tables,
                 "notes": r.notes, "estimated_bytes": r.estimated_bytes}
 
     @app.post("/api/queries/{request_id}/approve")
-    def approve(request_id: str, body: ApproveBody) -> dict:
+    def approve(request: Request, request_id: str, body: ApproveBody) -> dict:
+        mine(request, request_id)
         rec, result = services.queries.approve(request_id, sql=body.sql, review_hash=body.review_hash,
-                                               confirm_explanation=body.confirm_explanation, reason=body.reason)
+                                               confirm_explanation=body.confirm_explanation, reason=body.reason,
+                                               user=me(request).email)
         return {"request": public(rec), "results": results_json(result)}
 
     @app.post("/api/queries/{request_id}/reject")
-    def reject(request_id: str, body: RejectBody) -> dict:
-        rec, new = services.queries.reject(request_id, reason=body.reason, regenerate=body.regenerate)
+    def reject(request: Request, request_id: str, body: RejectBody) -> dict:
+        mine(request, request_id)
+        if not body.regenerate:
+            rec, new = services.queries.reject(request_id, reason=body.reason, user=me(request).email)
+            return {"request": public(rec), "regenerated": public(new)}
+        with ai_call(request):
+            rec, new = services.queries.reject(request_id, reason=body.reason, regenerate=True,
+                                               user=me(request).email)
         return {"request": public(rec), "regenerated": public(new)}
 
     @app.post("/api/queries/{request_id}/clarify")
-    def clarify(request_id: str, body: ClarifyBody) -> dict:
-        return public(services.queries.clarify(request_id, body.answer))
+    def clarify(request: Request, request_id: str, body: ClarifyBody) -> dict:
+        mine(request, request_id)
+        with ai_call(request):
+            return public(services.queries.clarify(request_id, body.answer, user=me(request).email))
 
     @app.get("/api/queries/{request_id}/results.csv")
-    def results_csv(request_id: str) -> Response:
-        services.queries._get(request_id)
+    def results_csv(request: Request, request_id: str) -> Response:
+        mine(request, request_id)
         r = services.queries.results.get(request_id)
         if r is None:
             return JSONResponse({"detail": "results are no longer in memory; run the query again"}, status_code=410)

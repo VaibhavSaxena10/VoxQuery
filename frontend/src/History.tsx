@@ -6,6 +6,7 @@ import { CustomerTag, StatusBadge } from "./ui";
 const FILTERS: { value: Status; label: string }[] = [
   { value: "pending_review", label: "Needs review" },
   { value: "needs_clarification", label: "Needs answer" },
+  { value: "answered", label: "Answered" },
   { value: "executed", label: "Ran" },
   { value: "rejected", label: "Rejected" },
   { value: "failed", label: "Run failed" },

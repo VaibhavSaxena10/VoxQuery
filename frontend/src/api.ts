@@ -4,6 +4,7 @@
 export type Status =
   | "pending_review"
   | "needs_clarification"
+  | "answered" // you answered the AI's question; the answer continues in a new request
   | "generation_failed"
   | "executing"
   | "executed"
@@ -137,6 +138,26 @@ export interface Schema {
   examples: { question: string; sql: string }[];
 }
 
+export interface User {
+  email: string;
+  name: string;
+  role: "owner" | "visitor";
+  picture: string;
+}
+
+/** AI questions today. Reused approved SQL doesn't count. */
+export interface Usage {
+  used: number;
+  limit: number;
+  remaining: number;
+}
+
+export interface Me {
+  mode: "local" | "google";
+  user: User;
+  usage: Usage | null; // null when there's no sign-in (local mode)
+}
+
 export type TryResult =
   | { kind: "sql"; ok: boolean; problems: string[]; notes: string[] }
   | { kind: "question"; redacted: string; hidden: number };
@@ -160,6 +181,11 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
   } catch {
     throw new ApiError(0, "Can't reach the VoxQuery server. Start it with: python -m app");
   }
+  if (res.status === 401) {
+    // Signed out or the session expired: back to the sign-in page, keeping where you were.
+    window.location.assign("/login" + window.location.hash);
+    throw new ApiError(401, "Please sign in again.");
+  }
   if (!res.ok) {
     let detail: unknown;
     let problems: string[] = [];
@@ -179,6 +205,8 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export const api = {
+  me: () => request<Me>("/api/auth/me"),
+  logout: () => request<{ ok: boolean }>("/api/auth/logout", {}),
   health: () => request<Health>("/api/health"),
   schema: () => request<Schema>("/api/schema"),
   limits: () => request<Limits>("/api/limits"),

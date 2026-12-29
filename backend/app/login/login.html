@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#131209" />
+    <meta name="robots" content="noindex" />
+    <meta name="description" content="Ask property data a question in English or Hindi. An AI writes the SQL, you approve it, and it runs read-only." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230E4D3A'/%3E%3Cpath d='M7 9h4l5 12 5-12h4l-7 16h-4z' fill='%23FFC20E'/%3E%3C/svg%3E" />
+    <title>Sign in | VoxQuery</title>
+    <link rel="preconnect" href="https://accounts.google.com" />
+    <link rel="preload" href="/login/fonts/poppins-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/login.css" />
+    <!-- Google's sign-in script downloads in parallel with ours instead of after it -->
+    <script id="gsi" src="https://accounts.google.com/gsi/client" async></script>
+    <script src="/login.js" defer></script>
+  </head>
+  <body>
+    <header class="top">
+      <p class="brand">
+        <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="6" fill="#FFC20E"/><path d="M7 9h4l5 12 5-12h4l-7 16h-4z" fill="#0a3a2c"/></svg>
+        VoxQuery
+      </p>
+    </header>
+
+    <main class="stage">
+      <!-- The night city: decorative. Which homes light up is a pattern, not a query result. -->
+      <svg id="city" class="city" viewBox="0 0 860 640" aria-hidden="true"></svg>
+
+      <div class="copy">
+        <h1>Every home <br />is a question.</h1>
+        <p class="sub">Ask the property data in English or Hindi. An AI writes the SQL from a description of the data, never the data itself, and nothing runs until a person approves it.</p>
+
+        <!-- A looping demo of one request. Decorative: the same story is told in the text above. -->
+        <div class="demo" aria-hidden="true">
+          <p class="demo-q"><span id="demo-text"></span><span class="caret"></span></p>
+          <ol class="demo-steps" id="demo-steps">
+            <li><span class="dot"></span>AI writes SQL</li>
+            <li><span class="dot"></span>You approve</li>
+            <li><span class="dot"></span>Runs read-only</li>
+          </ol>
+        </div>
+
+        <section class="signin-card" aria-labelledby="signin-title">
+          <h2 id="signin-title">Sign in to try it</h2>
+          <div id="signin" class="signin" aria-live="polite"><p class="fine">Loading Google sign-in…</p></div>
+          <p id="error" class="error" role="alert" hidden></p>
+          <ul class="facts">
+            <li><strong>Visitors get <span id="limit">5</span> questions a day.</strong> Example questions that were already approved are free.</li>
+            <li>Your name and email only keep your requests separate and count that limit. They're never sent to the AI.</li>
+          </ul>
+        </section>
+        <p class="fine more"><a href="https://github.com/VaibhavSaxena10/VoxQuery" rel="noopener">How it works, on GitHub</a></p>
+      </div>
+    </main>
+  </body>
+</html>

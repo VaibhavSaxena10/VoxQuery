@@ -126,6 +126,24 @@ def test_clarification_flow(tmp_path):
     r = env.client.post(f"/api/queries/{req['id']}/clarify", json={"answer": "Pune"}, headers=H).json()
     assert r["status"] == "pending_review" and r["parent_id"] == req["id"]
     assert "Pune" in env.llm.requests[1]["messages"][1]["content"]
+    # the question that was answered is closed, not left "needs your answer"
+    first = env.client.get(f"/api/queries/{req['id']}").json()
+    assert first["status"] == "answered" and first["review_reason"] == "Pune" and first["reviewer"] == "tester"
+    again = env.client.post(f"/api/queries/{req['id']}/clarify", json={"answer": "Mumbai"}, headers=H)
+    assert again.status_code == 409 and len(env.llm.requests) == 2  # answering twice asks nothing
+
+
+def test_clarifications_answered_before_the_fix_are_closed_on_start(tmp_path):
+    env = build(tmp_path, [json.dumps({"status": "clarify", "clarifying_question": "Which city?"}), ok(CITY_SQL),
+                           json.dumps({"status": "clarify", "clarifying_question": "Which year?"})])
+    req = ask(env, "cheap flats near metro")
+    env.client.post(f"/api/queries/{req['id']}/clarify", json={"answer": "Pune"}, headers=H)
+    open_one = ask(env, "sales trend")
+    with sqlite3.connect(env.settings.db_path) as c:  # how old versions left it
+        c.execute("UPDATE query_requests SET status = 'needs_clarification' WHERE id = ?", (req["id"],))
+    Store(env.settings.db_path).close_answered_clarifications()
+    statuses = {r["id"]: r["status"] for r in Store(env.settings.db_path).list()}
+    assert statuses[req["id"]] == "answered" and statuses[open_one["id"]] == "needs_clarification"
 
 
 def test_generation_failure_is_recorded(tmp_path):

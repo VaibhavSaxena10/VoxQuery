@@ -65,9 +65,33 @@ class Settings(BaseSettings):
     max_bytes_billed: int = 200 * 1024 * 1024   # 200 MB; the whole dataset is ~30 MB
     query_timeout_s: float = 60
 
-    # Server: localhost only until login exists (phase 2)
+    # Server. In local mode it must stay on localhost; Cloud Run sets PORT.
     host: str = "127.0.0.1"
     port: int = 8000
+
+    # Login. "local": no login, only on your own machine (approver = local_user).
+    # "google": Sign in with Google; required whenever the app is reachable from other machines.
+    auth_mode: str = "local"
+    google_client_id: str = ""        # OAuth client ID (Web application) from the Google Cloud console
+    owner_emails: str = ""            # comma-separated: full access. Anyone else who signs in is a visitor.
+    session_secret: str = ""          # 32+ random characters; signs the login cookie. Keep it secret.
+    session_ttl_s: int = 8 * 3600
+    allowed_hosts: str = ""           # comma-separated host names the app is served on, e.g. voxquery-xyz.a.run.app
+    cookie_secure: bool = True        # send the login cookie over HTTPS only (localhost counts as secure)
+    # AI calls per UTC day. Reused approved SQL doesn't count (no AI call).
+    visitor_daily_questions: int = 5
+    visitors_daily_total: int = 30    # all visitors together
+    owner_daily_questions: int = 200  # a ceiling even for you, in case your session is ever stolen
+    # History: visitors' requests are deleted after this many days; owners' are kept. 0 = keep everything.
+    visitor_history_days: int = 30
+
+    @property
+    def owners(self) -> frozenset[str]:
+        return frozenset(e.strip().lower() for e in self.owner_emails.split(",") if e.strip())
+
+    @property
+    def hosts(self) -> frozenset[str]:
+        return frozenset(h.strip().lower() for h in self.allowed_hosts.split(",") if h.strip())
 
     @model_validator(mode="after")
     def _default_service_account(self) -> "Settings":

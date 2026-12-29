@@ -95,6 +95,17 @@ code { font-family: var(--mono); font-size: 14px; }
 .conn { display: flex; align-items: center; gap: var(--s-75); padding: 0 var(--s-100); font: var(--caption-2); color: var(--muted); white-space: nowrap; }
 .conn svg { flex: none; }
 .conn-bad { color: var(--stop-text); font: var(--caption-1); }
+.account { display: flex; align-items: center; gap: var(--s-50); padding-left: var(--s-100); border-left: 1px solid var(--line); }
+.account-who { display: grid; margin: 0; padding: 0 var(--s-50); line-height: 1; max-width: 220px; }
+.account-name { font: var(--caption-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-usage { font: var(--caption-2); font-size: 12px; line-height: 16px; color: var(--muted); white-space: nowrap; }
+.account-out { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-75); min-width: 44px; height: 44px; padding: 0 var(--s-100); border: 0; border-radius: var(--r-lg); background: transparent; color: var(--ink); font: var(--title-4); cursor: pointer; transition: background-color 0.3s var(--curve); }
+.account-out:hover { background: #272727; }
+.account-out:focus-visible { outline: 2px solid var(--green-text); outline-offset: 2px; }
+.account-out:disabled { opacity: 0.6; cursor: default; }
+.account-menu { justify-content: space-between; margin-top: var(--s-200); padding: var(--s-200) var(--s-100) 0; border-left: 0; border-top: 1px solid var(--line); }
+.account-menu .account-who { max-width: none; gap: var(--s-25, 2px); }
+.account-menu .account-out { background: var(--line); }
 .menu-toggle { display: none; position: relative; width: 44px; height: 44px; border: 0; border-radius: var(--r-lg); background: var(--line); }
 .menu-toggle span { position: absolute; left: 12px; top: 21px; width: 20px; height: 2px; background: var(--ink); transform: translateY(-4px); transition: transform 0.5s var(--curve); }
 .menu-toggle span + span { transform: translateY(4px); }
@@ -528,6 +539,7 @@ tr:hover .row-link { color: var(--green-text); }
   .nav { width: auto; }
   .nav nav { display: none; }
   .nav .conn { margin-left: auto; }
+  .nav > .account { display: none; }
   .menu-toggle { display: block; }
   .home { gap: var(--s-700); }
   .hero h1, .page-head h1, .tagline p { font: var(--heading-3); }

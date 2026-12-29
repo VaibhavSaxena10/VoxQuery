@@ -1,0 +1,92 @@
+/* The sign-in page. Same world as the app's landing page (night city, marigold, Poppins), but
+   standalone: none of the app's code is sent before sign-in. */
+@font-face { font-family: "Poppins"; font-weight: 400; font-display: swap; src: url("/login/fonts/poppins-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Poppins"; font-weight: 500; font-display: swap; src: url("/login/fonts/poppins-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Poppins"; font-weight: 500; font-display: swap; src: url("/login/fonts/poppins-devanagari-500-normal.woff2") format("woff2");
+  unicode-range: U+0900-097F, U+1CD0-1CF9, U+200C-200D, U+20A8, U+20B9, U+25CC, U+A830-A839, U+A8E0-A8FF; }
+@font-face { font-family: "Poppins"; font-weight: 600; font-display: swap; src: url("/login/fonts/poppins-latin-600-normal.woff2") format("woff2"); }
+
+:root {
+  color-scheme: dark;
+  --paper: #131209; --ink: #f4f6f1; --muted: #b0bab3; --line: #313131; --alt: #1f1f1f;
+  --marigold: #ffc20e; --green: #1a6049; --green-text: #7fd0a3; --stop-text: #ff9d90;
+  --sans: "Poppins", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --curve: cubic-bezier(0.22, 1, 0.36, 1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { min-height: 100vh; background: var(--paper); color: var(--ink); font: 400 16px/1.55 var(--sans); overflow-x: hidden; }
+a { color: var(--green-text); text-underline-offset: 3px; }
+a:focus-visible { outline: 2px solid var(--green-text); outline-offset: 2px; border-radius: 4px; }
+
+.top { position: relative; z-index: 2; padding: 24px clamp(20px, 5vw, 64px) 0; }
+.brand { display: inline-flex; align-items: center; gap: 12px; margin: 0; padding: 8px 16px 8px 8px; border: 1px solid var(--line);
+  border-radius: 16px; background: rgb(31 31 31 / 0.8); backdrop-filter: blur(12px); font-weight: 500; font-size: 17px; }
+
+.stage { position: relative; display: flex; align-items: center; min-height: calc(100vh - 96px); padding: 32px clamp(20px, 5vw, 64px) 48px; }
+.copy { position: relative; z-index: 1; width: min(520px, 100%); }
+.copy > * { animation: rise 0.7s var(--curve) backwards; }
+.copy > :nth-child(2) { animation-delay: 70ms; }
+.copy > :nth-child(3) { animation-delay: 140ms; }
+.copy > :nth-child(4) { animation-delay: 210ms; }
+.copy > :nth-child(5) { animation-delay: 280ms; }
+@keyframes rise { from { opacity: 0; transform: translateY(24px); } }
+
+h1 { width: fit-content; margin: 0; padding-bottom: 6px; font: 600 60px/60px var(--sans); letter-spacing: -0.02em;
+  background: linear-gradient(90deg, #ffffff, #9b9b9b); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.sub { margin: 16px 0 0; font-size: 18px; line-height: 28px; color: var(--muted); }
+
+/* the looping demo */
+.demo { margin-top: 28px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: rgb(31 31 31 / 0.72); backdrop-filter: blur(8px); }
+.demo-q { min-height: 24px; margin: 0; font-weight: 500; }
+.caret { display: inline-block; width: 2px; height: 1.1em; margin-left: 2px; vertical-align: -0.15em; background: var(--marigold); animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.demo-steps { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.demo-steps li { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 8px; border: 1px solid var(--line); border-radius: 999px;
+  color: var(--muted); font-size: 13px; line-height: 20px; transition: color 0.4s var(--curve), border-color 0.4s var(--curve), background-color 0.4s var(--curve); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); transition: background-color 0.4s var(--curve), transform 0.4s var(--curve); }
+.demo-steps li.on { color: var(--ink); border-color: #2f7f63; background: #17352b; }
+.demo-steps li.on .dot { background: var(--green-text); transform: scale(1.15); }
+.demo-steps li.you.on { border-color: var(--marigold); background: #2e2608; }
+.demo-steps li.you.on .dot { background: var(--marigold); }
+
+/* sign in */
+.signin-card { margin-top: 16px; padding: 24px; border: 1px solid var(--line); border-radius: 24px; background: var(--alt); }
+.signin-card h2 { margin: 0 0 16px; font-size: 20px; line-height: 28px; font-weight: 600; }
+.signin { min-height: 44px; display: flex; align-items: center; }
+.error { margin: 12px 0 0; color: var(--stop-text); font-weight: 500; }
+.facts { margin: 20px 0 0; padding: 16px 0 0; border-top: 1px solid var(--line); list-style: none; color: var(--muted); font-size: 14px; line-height: 22px; }
+.facts li + li { margin-top: 8px; }
+.facts strong { color: var(--ink); font-weight: 500; }
+.fine { margin: 0; color: var(--muted); font-size: 14px; }
+.more { margin-top: 16px; }
+
+/* the night city (same drawing and motion as the app's landing page) */
+.city { position: absolute; right: -32px; top: 50%; width: min(760px, 56vw); transform: translateY(-50%); overflow: visible; animation: city-in 0.9s var(--curve) backwards; }
+@keyframes city-in { from { opacity: 0; } }
+.road { fill: #1f1f1f; }
+.city path { transition: fill 0.5s var(--curve); }
+.roof { fill: #22483b; } .wall-l { fill: #17352b; } .wall-r { fill: #10281f; }
+.is-hit .roof { fill: #ffd95e; } .is-hit .wall-l { fill: #ffc20e; } .is-hit .wall-r { fill: #c99200; }
+.tower-up { transition: transform 0.7s var(--curve) var(--d); }
+.is-hit .tower-up { transform: translateY(-26px); }
+.tower-pin { opacity: 0; transform: translateY(-40px); fill: #fff; transition: transform 0.7s var(--curve) var(--d), opacity 0.3s var(--curve) var(--d); }
+.tower-pin circle { fill: #131209; }
+.is-hit .tower-pin { opacity: 1; transform: translateY(-26px); }
+
+@media (max-width: 1100px) { h1 { font-size: 48px; line-height: 52px; } .copy { width: min(460px, 100%); } }
+@media (max-width: 860px) {
+  .stage { flex-direction: column; align-items: stretch; padding-top: 0; }
+  .city { position: relative; right: auto; top: auto; width: min(560px, 100%); margin: -8px auto -24px; transform: none; }
+  .copy { width: 100%; max-width: 560px; margin: 0 auto; }
+}
+@media (max-width: 480px) {
+  h1 { font-size: 40px; line-height: 44px; }
+  .sub { font-size: 16px; line-height: 26px; }
+  .signin-card { padding: 20px; border-radius: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important; transition-delay: 0s !important; }
+  .caret { display: none; }
+}

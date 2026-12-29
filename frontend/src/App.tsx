@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ShieldCheck, ShieldWarning } from "@phosphor-icons/react";
-import { api, ApiError, type Health, type Limits, type Req, type Results, type Schema } from "./api";
+import { ShieldCheck, ShieldWarning, SignOut } from "@phosphor-icons/react";
+import { api, ApiError, type Health, type Limits, type Me, type Req, type Results, type Schema } from "./api";
 import { vq } from "./format";
 import { Home } from "./Home";
 import { History } from "./History";
@@ -30,6 +30,7 @@ export function App() {
   const [schemaError, setSchemaError] = useState<string | null>(null);
   const [limits, setLimits] = useState<Limits | null>(null);
   const [health, setHealth] = useState<HealthState>("checking");
+  const [me, setMe] = useState<Me | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [draft, setDraft] = useState("");
@@ -64,6 +65,12 @@ export function App() {
     api.schema().then(setSchema).catch((e) => setSchemaError(e instanceof Error ? e.message : "Unknown error."));
     api.limits().then(setLimits).catch(() => undefined);
     api.health().then(setHealth).catch(() => setHealth("unreachable"));
+    api.me().then(setMe).catch(() => undefined);
+  }, []);
+
+  // After anything that may have used a question, refresh what's left for today.
+  const refreshUsage = useCallback(() => {
+    api.me().then(setMe).catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -114,6 +121,7 @@ export function App() {
       setAskError(e instanceof ApiError ? e.message : "Something went wrong while asking.");
     } finally {
       setAsking(null);
+      refreshUsage();
     }
   }
 
@@ -145,10 +153,16 @@ export function App() {
         <a className="brand" href="#/"><Mark />VoxQuery</a>
         <nav aria-label="Main">{links}</nav>
         <Connection health={health} />
+        {me?.mode === "google" && <Account me={me} />}
         <button className="menu-toggle" aria-expanded={menu} aria-controls="menu" aria-label={menu ? "Close menu" : "Open menu"}
           onClick={() => setMenu(!menu)}><span /><span /></button>
       </header>
-      {menu && <nav className="menu" id="menu" aria-label="Main">{links}</nav>}
+      {menu && (
+        <nav className="menu" id="menu" aria-label="Main">
+          {links}
+          {me?.mode === "google" && <Account me={me} inMenu />}
+        </nav>
+      )}
 
       <main className="work" id="main" ref={work} tabIndex={-1}>
         {!home && setup}
@@ -172,7 +186,7 @@ export function App() {
         {view === "review" && selectedId && (selected ? (
           <RequestView key={selected.id} req={selected} number={numbers[selected.id]} numbers={numbers}
             requests={requests} limits={limits} results={results[selected.id]} busy={!!asking}
-            onUpdate={upsert} onOpen={open} onAskAgain={askAgain} onAskFresh={(q) => ask(q, true)}
+            onUpdate={(rec) => { upsert(rec); refreshUsage(); }} onOpen={open} onAskAgain={askAgain} onAskFresh={(q) => ask(q, true)}
             onResults={(id, res) => setResults((p) => ({ ...p, [id]: res }))} />
         ) : (
           <div className="notice notice-row">
@@ -196,6 +210,34 @@ function Connection({ health }: { health: HealthState }) {
       <ShieldCheck size={18} aria-hidden />
       <span>Read only</span>
     </p>
+  );
+}
+
+function Account({ me, inMenu = false }: { me: Me; inMenu?: boolean }) {
+  const [leaving, setLeaving] = useState(false);
+  const { user, usage } = me;
+  async function signOut() {
+    setLeaving(true);
+    try {
+      await api.logout();
+    } finally {
+      window.location.assign("/login");
+    }
+  }
+  return (
+    <div className={inMenu ? "account account-menu" : "account"}>
+      <p className="account-who" title={user.email}>
+        <span className="account-name">{user.name}</span>
+        {usage && (
+          <span className="account-usage">
+            {user.role === "owner" ? "Owner" : `${usage.remaining} of ${usage.limit} questions left today`}
+          </span>
+        )}
+      </p>
+      <button className="account-out" onClick={signOut} disabled={leaving} aria-label="Sign out" title="Sign out">
+        <SignOut size={18} aria-hidden />{inMenu && <span>Sign out</span>}
+      </button>
+    </div>
   );
 }
 

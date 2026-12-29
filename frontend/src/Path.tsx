@@ -32,6 +32,10 @@ export function stepsFor(r: Req): Step[] {
     return [asked, { state: "you", label: "Your answer", detail: "the AI needs a detail" },
       todo("Checks"), todo("Your approval"), todo("Read only run")];
   }
+  if (r.status === "answered") {
+    return [asked, { state: "done", label: "You answered", detail: clock(r.reviewed_at) },
+      { state: "todo", label: "Continues in a new request" }];
+  }
   if (r.status === "generation_failed") {
     return [asked, { state: "stop", label: "No SQL written" }, todo("Checks"), todo("Your approval"), todo("Read only run")];
   }
