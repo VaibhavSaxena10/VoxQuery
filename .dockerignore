@@ -1,0 +1,36 @@
+# Only what the image needs. Secrets, data, local tools and build output stay out.
+
+# secrets and credentials: given at run time, never baked in
+.env
+.env.*
+**/*.key.json
+**/credentials*.json
+**/application_default_credentials.json
+
+# data and local state
+real_estate_dataset/
+**/*.csv
+**/*.db
+values_review.txt
+backend/evals/results/
+
+# local environments, caches, build output (the image builds its own)
+.venv/
+**/node_modules/
+frontend/dist/
+**/__pycache__/
+**/.pytest_cache/
+**/*.tsbuildinfo
+
+# not needed to run the app
+.git/
+.gitignore
+.claude/
+.impeccable/
+docs/
+backend/tests/
+backend/evals/
+backend/scripts/
+*.md
+Dockerfile
+.dockerignore

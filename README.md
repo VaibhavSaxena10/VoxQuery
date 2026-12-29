@@ -30,6 +30,7 @@ An AI writes the SQL. A human approves it. The AI never sees your data.**
 - [Architecture](#architecture)
 - [Sign-in and visitor limits](#sign-in-and-visitor-limits)
 - [Getting started](#getting-started)
+- [Run in Docker](#run-in-docker)
 - [Commands](#commands)
 - [API](#api)
 - [Testing and evals](#testing-and-evals)
@@ -338,7 +339,7 @@ Then let it read the dataset only: in the BigQuery console, open the `VoxQuery` 
 ```bash
 git clone https://github.com/VaibhavSaxena10/VoxQuery.git && cd VoxQuery
 python -m venv .venv
-.venv/Scripts/pip install -r backend/requirements.txt      # macOS/Linux: .venv/bin/pip
+.venv/Scripts/pip install -r backend/requirements-dev.txt   # app + test tools; macOS/Linux: .venv/bin/pip
 cd frontend && npm install && npm run build && cd ..
 ```
 
@@ -357,6 +358,30 @@ cd backend
 ```
 
 > **Windows:** if you see `ModuleNotFoundError: No module named 'fastapi'`, you're using the system Python. Use `..\.venv\Scripts\python`, or activate the venv first.
+
+---
+
+## Run in Docker
+
+One image holds the backend and the built screen. Secrets and credentials are never baked in: `.dockerignore` keeps `.env` and every credentials file out, and you pass them when the container starts. Inside a container the app always uses Sign in with Google.
+
+```powershell
+docker build -t voxquery .
+docker run --rm -p 8000:8080 --env-file .env `
+  -v "$env:APPDATA\gcloud:/home/app/.config/gcloud:ro" `
+  voxquery
+```
+
+Then open http://localhost:8000 (`localhost`, which is registered with Google).
+
+| | |
+|---|---|
+| Image | Node 20 builds the React screen, then Python 3.12-slim runs it as a normal user (not root) |
+| Google access | your gcloud sign-in folder is mounted **read-only**, so the container impersonates `voxquery-reader` just like your laptop does. On Cloud Run the service runs as that account, with no files at all. |
+| History | `/app/data/voxquery.db` in the container: add `-v voxquery-data:/app/data` to keep it between runs |
+| Health | `docker ps` shows *healthy* once the app answers |
+
+On macOS/Linux, mount `~/.config/gcloud` instead of `%APPDATA%\gcloud`.
 
 ---
 
