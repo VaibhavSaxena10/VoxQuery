@@ -25,14 +25,21 @@ IMPERSONATE_HINT = (
 )
 
 
-def get_client(settings: Settings) -> bigquery.Client:
+def get_credentials(settings: Settings, scopes=SCOPES):
+    """The read-only identity: a credentials file if configured, else Application Default Credentials
+    (your impersonated sign-in locally, the service's own account on Cloud Run)."""
     if settings.google_application_credentials:
         cred_path = settings.google_application_credentials
         if not cred_path.is_absolute():
             cred_path = REPO_ROOT / cred_path
-        credentials, _ = google.auth.load_credentials_from_file(str(cred_path), scopes=SCOPES)
+        credentials, _ = google.auth.load_credentials_from_file(str(cred_path), scopes=scopes)
     else:
-        credentials, _ = google.auth.default(scopes=SCOPES)
+        credentials, _ = google.auth.default(scopes=scopes)
+    return credentials
+
+
+def get_client(settings: Settings) -> bigquery.Client:
+    credentials = get_credentials(settings)
     return bigquery.Client(
         project=settings.gcp_project, credentials=credentials, location=settings.bq_location
     )

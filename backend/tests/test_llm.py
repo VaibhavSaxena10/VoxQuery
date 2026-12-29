@@ -144,3 +144,25 @@ def test_parse_tolerates_fences_and_chatter(raw):
 def test_parse_rejects_bad_replies(raw):
     with pytest.raises(InvalidAnswer):
         parse_answer(raw)
+
+
+def test_openrouter_refusals_are_logged_with_their_reason(caplog):
+    import httpx
+    import openai
+
+    from app.config import Settings
+    from app.openrouter import complete_json
+
+    class Refusing:
+        class chat:
+            class completions:
+                @staticmethod
+                def create(**kw):
+                    resp = httpx.Response(400, request=httpx.Request("POST", "https://openrouter.ai/api/v1/x"))
+                    raise openai.BadRequestError("Error code: 400", response=resp,
+                                                 body={"message": "Provider returned error",
+                                                       "metadata": {"raw": "max_tokens is too large"}})
+    errors: list[str] = []
+    with caplog.at_level("WARNING", logger="voxquery.openrouter"), pytest.raises(Exception):
+        complete_json(Refusing(), Settings(), [{"role": "user", "content": "hi"}], ["m"], errors)
+    assert "max_tokens is too large" in caplog.text and "m: HTTP 400" in errors[0]

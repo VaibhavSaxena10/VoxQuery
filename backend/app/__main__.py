@@ -1,4 +1,5 @@
 """Run with:  python -m app   (from the backend folder)"""
+import logging
 import sys
 
 import uvicorn
@@ -18,5 +19,6 @@ if __name__ == "__main__":
         sys.exit(f"Refusing to listen on {s.host} with AUTH_MODE=local: without sign-in, VoxQuery only runs "
                  "on localhost. Set AUTH_MODE=google (see .env.example) to serve it to other machines.")
     # proxy_headers: behind Cloud Run's HTTPS front end, trust its X-Forwarded-Proto so URLs stay https
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     uvicorn.run("app.main:app", host=s.host, port=s.port, reload="--reload" in sys.argv,
                 proxy_headers=True, forwarded_allow_ips="*" if s.auth_mode == "google" else "127.0.0.1")

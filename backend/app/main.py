@@ -52,7 +52,7 @@ from .llm import SqlGenerator
 from .redact import redact
 from .service import QueryService, ServiceError
 from .sql_guard import GuardError, check_sql
-from .store import Store
+from .store import make_store
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 LOGIN_DIR = Path(__file__).resolve().parent / "login"
@@ -101,7 +101,7 @@ class Services:
         generator = SqlGenerator(self.settings, self.catalog,
                                  dry_run=lambda g, p: dry_run(bq, g.physical_sql, p))
         critic = Critic(self.settings, self.catalog)
-        return QueryService(self.settings, self.catalog, Store(self.settings.db_path), bq, generator, critic)
+        return QueryService(self.settings, self.catalog, make_store(self.settings), bq, generator, critic)
 
 
 # ----------------------------------------------------------------------------- bodies

@@ -3,6 +3,7 @@ uvicorn[standard]>=0.30
 pydantic-settings>=2.4
 pyyaml>=6.0
 google-cloud-bigquery>=3.25
+google-cloud-firestore>=2.16  # the audit log on Cloud Run (STORE_BACKEND=firestore)
 google-auth>=2.30          # verifies "Sign in with Google" tokens
 requests>=2.31             # used by google-auth to fetch Google's signing keys
 sqlglot>=25

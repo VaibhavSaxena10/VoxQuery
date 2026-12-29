@@ -1,6 +1,7 @@
 """Shared OpenRouter call used by the SQL writer and the critic: JSON reply, model fallback, privacy routing."""
 from __future__ import annotations
 
+import logging
 import time
 
 import openai
@@ -9,6 +10,8 @@ from .config import Settings
 from .trace import record
 
 # Errors worth trying the next model for: rate limit, provider down, no endpoint matching our data policy.
+log = logging.getLogger("voxquery.openrouter")
+
 FALLBACK_STATUS = {402, 404, 408, 429, 500, 502, 503, 504}
 
 
@@ -69,6 +72,8 @@ def complete_json(
         except openai.APIStatusError as e:
             record(job, started, model=model, ok=False, note=f"HTTP {e.status_code} {_short(e)}")
             errors.append(f"{model}: HTTP {e.status_code} {_short(e)}")
+            # OpenRouter's own explanation (never contains the key or any data rows), for the server logs
+            log.warning("OpenRouter refused %s: HTTP %s %s", model, e.status_code, _detail(e))
             if e.status_code not in FALLBACK_STATUS:
                 raise LLMError("; ".join(errors)) from e
         except (openai.APIConnectionError, openai.APITimeoutError) as e:
@@ -76,6 +81,12 @@ def complete_json(
                    note="Took too long" if isinstance(e, openai.APITimeoutError) else "Could not connect")
             errors.append(f"{model}: {type(e).__name__}")
     raise LLMError("all models failed: " + "; ".join(errors))
+
+
+def _detail(e: openai.APIStatusError) -> str:
+    """The whole error body OpenRouter sent, including the provider's own message in metadata."""
+    body = e.body if e.body is not None else getattr(e.response, "text", "")
+    return str(body)[:1500]
 
 
 def _short(e: openai.APIStatusError) -> str:

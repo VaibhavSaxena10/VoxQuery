@@ -275,3 +275,8 @@ def test_history_limit_can_be_turned_off(tmp_path):
     env = env_with(tmp_path, visitor_history_days=0)
     ask(signed_in(env, "v@example.com"))
     assert env.app.state.services.queries.purge_old_history() == 0
+
+
+def test_secrets_ignore_a_trailing_line_break():
+    s = Settings(openrouter_api_key="sk-or-v1-abc\r\n", session_secret=" " + SECRET + "\n")
+    assert s.openrouter_api_key == "sk-or-v1-abc" and s.session_secret == SECRET

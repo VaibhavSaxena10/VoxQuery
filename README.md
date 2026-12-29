@@ -12,7 +12,7 @@ An AI writes the SQL. A human approves it. The AI never sees your data.**
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![BigQuery](https://img.shields.io/badge/Google_BigQuery-4285F4?logo=googlecloud&logoColor=white)
 ![OpenRouter](https://img.shields.io/badge/LLMs_via-OpenRouter-6566F1)
-![Tests](https://img.shields.io/badge/tests-258_passing-2ea44f)
+![Tests](https://img.shields.io/badge/tests-280_passing-2ea44f)
 
 <img src="docs/images/ask.png" alt="VoxQuery ask screen: a question box with Speak, English / Hindi toggle and example questions, beside an isometric city of listings" width="900">
 
@@ -266,8 +266,8 @@ flowchart LR
 | SQL safety | `sqlglot` (BigQuery dialect) |
 | LLM | `openai` SDK pointed at OpenRouter |
 | Data | Google BigQuery, read-only service account through ADC impersonation |
-| Storage | SQLite audit log (SQL and metadata only) |
-| Tests | pytest: 258 tests, including an end-to-end privacy test |
+| Storage | Audit log (SQL and metadata only): SQLite on your laptop, Firestore on Cloud Run (`STORE_BACKEND`) |
+| Tests | pytest: 280 tests, including an end-to-end privacy test |
 
 ---
 
@@ -378,7 +378,7 @@ Then open http://localhost:8000 (`localhost`, which is registered with Google).
 |---|---|
 | Image | Node 20 builds the React screen, then Python 3.12-slim runs it as a normal user (not root) |
 | Google access | your gcloud sign-in folder is mounted **read-only**, so the container impersonates `voxquery-reader` just like your laptop does. On Cloud Run the service runs as that account, with no files at all. |
-| History | `/app/data/voxquery.db` in the container: add `-v voxquery-data:/app/data` to keep it between runs |
+| History | `/app/data/voxquery.db` in the container: add `-v voxquery-data:/app/data` to keep it between runs, or set `STORE_BACKEND=firestore` |
 | Health | `docker ps` shows *healthy* once the app answers |
 
 On macOS/Linux, mount `~/.config/gcloud` instead of `%APPDATA%\gcloud`.
@@ -399,6 +399,7 @@ Run from `backend/`:
 | `python -m scripts.run "question"` | the full flow in the terminal: SQL → checks → **you approve** → results (`--csv`, `--sql-file`) |
 | `python -m scripts.run_evals --check-golden` | checks every golden query with the guard and a dry run (reads no data) |
 | `python -m scripts.run_evals` | accuracy per model (`--models a,b` or `orchestrator`, `--cases id1,id2`); verdicts only |
+| `python -m scripts.copy_history` | copies your history to Firestore for the deployed app (`--yes` to write, `--owner you@gmail.com`); approved SQL becomes free answers online |
 | `python -m pytest` | the test suite |
 | `cd frontend && npm run dev` | live-reloading UI on http://127.0.0.1:5173 (needs `python -m app` running too) |
 
@@ -458,7 +459,7 @@ flowchart LR
     CMP --> OUT["PASS / WRONG / CLARIFIED / INVALID<br/>accuracy · latency · repairs<br/>no values printed"]
 ```
 
-- **258 pytest tests**, covering: sign-in (forged and expired sessions, privacy between users, daily limits, locked app files), the SQL guard and its bypass attempts, redaction (including spoken IDs and Hindi), amounts, catalog and table-name mapping, the approval workflow and its single-use hash, reuse, the router, trace, the API's local-only checks, and the eval comparator.
+- **280 pytest tests**, covering: sign-in (forged and expired sessions, privacy between users, daily limits, locked app files), the SQL guard and its bypass attempts, redaction (including spoken IDs and Hindi), amounts, catalog and table-name mapping, the approval workflow and its single-use hash, reuse, the router, trace, the API's local-only checks, and the eval comparator.
 - **End-to-end privacy test** (`tests/test_privacy_e2e.py`): plants marker values in query results, dry-run errors, execution errors and PII, drives a full ask → repair → approve → reject → regenerate → clarify → CSV journey, and asserts no marker ever appears in what the LLM or critic received, or in the audit log. It was mutation-tested: switching off redaction or error cleaning makes it fail.
 - **Execution-accuracy evals**: see [Models and accuracy](#models-and-accuracy).
 
@@ -489,7 +490,7 @@ VoxQuery/
 │   ├── catalog/             schema_snapshot.json + semantic_layer.yaml (the AI's whole view)
 │   ├── evals/golden.yaml    golden questions and SQL
 │   ├── scripts/             CLI: check_connection, ask, run, run_evals, …
-│   └── tests/               258 tests
+│   └── tests/               280 tests
 ├── frontend/src/            React review screen and voice input
 ├── docs/images/             screenshots for this README
 ├── PRODUCT.md · DESIGN.md   product brief and design system

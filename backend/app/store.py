@@ -177,6 +177,44 @@ class Store:
             return c.execute(sql, args).fetchone()[0]
 
 
+def make_store(settings):
+    """The audit log the settings ask for: SQLite (default) or Firestore."""
+    if settings.store_backend == "sqlite":
+        return Store(settings.db_path)
+    if settings.store_backend == "firestore":
+        from google.cloud import firestore
+
+        from .bq import get_credentials
+        from .firestore_store import FirestoreStore
+        creds = get_credentials(settings, scopes=["https://www.googleapis.com/auth/datastore"])
+        client = firestore.Client(project=settings.gcp_project, database=settings.firestore_database,
+                                  credentials=creds)
+        return FirestoreStore(client, settings.firestore_collection)
+    raise RuntimeError(f"STORE_BACKEND must be 'sqlite' or 'firestore', not {settings.store_backend!r}")
+
+
+def columns() -> dict[str, object]:
+    """Every field a stored request has, with the value an unset one reads as (what SQLite returns).
+    Other stores fill missing fields from this, so every record has the same shape for the screen."""
+    c = sqlite3.connect(":memory:")
+    try:
+        c.executescript(SCHEMA)
+        have = {r[1] for r in c.execute("PRAGMA table_info(query_requests)")}
+        for col, kind in MIGRATIONS.items():
+            if col not in have:
+                c.execute(f"ALTER TABLE query_requests ADD COLUMN {col} {kind}")
+        info = c.execute("PRAGMA table_info(query_requests)").fetchall()  # (cid, name, type, notnull, default, pk)
+    finally:
+        c.close()
+    out: dict[str, object] = {}
+    for _, name, _, _, default, _ in info:
+        if default is None or name not in JSON_FIELDS:
+            out[name] = None
+        else:  # e.g. tables_used DEFAULT '[]'
+            out[name] = json.loads(default.strip("'"))
+    return out
+
+
 def _encode(record: dict) -> dict:
     out = {}
     for k, v in record.items():

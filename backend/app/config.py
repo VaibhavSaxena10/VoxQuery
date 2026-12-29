@@ -2,7 +2,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -51,8 +51,12 @@ class Settings(BaseSettings):
     critic_enabled: bool = True
     critic_models: str = ""   # empty = same as openrouter_models
 
-    # Audit log (SQLite, local, git-ignored) and in-memory results for CSV export
+    # Audit log and in-memory results for CSV export.
+    # "sqlite": a local file (your laptop). "firestore": Google Firestore (Cloud Run, whose disk is wiped on restart).
+    store_backend: str = "sqlite"
     db_path: Path = BACKEND_DIR / "voxquery.db"
+    firestore_database: str = "(default)"
+    firestore_collection: str = "query_requests"
     results_ttl_s: int = 1800
     # Who approves, until login exists (phase 2). Taken from config, never from the request.
     local_user: str = "local-user"
@@ -92,6 +96,12 @@ class Settings(BaseSettings):
     @property
     def hosts(self) -> frozenset[str]:
         return frozenset(h.strip().lower() for h in self.allowed_hosts.split(",") if h.strip())
+
+    @field_validator("openrouter_api_key", "session_secret", "google_client_id", "owner_emails", "allowed_hosts")
+    @classmethod
+    def _no_stray_whitespace(cls, v: str) -> str:
+        # Secrets piped into Secret Manager on Windows often end with an invisible line break.
+        return v.strip()
 
     @model_validator(mode="after")
     def _default_service_account(self) -> "Settings":
